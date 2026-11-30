@@ -64,26 +64,32 @@ def parse_time(value):
   return parsed
 
 
-def bucket_used(bucket):
-  """Return fraction used in [0.0, 1.0], or None if disabled/invalid."""
-  if not isinstance(bucket, dict) or bucket.get("disabled") is True:
-    return None
+def _raw_remaining_fraction(bucket):
   remaining = bucket.get("remainingFraction", bucket.get("remaining_fraction"))
-  amount = bucket.get("remainingAmount", bucket.get("remaining_amount"))
-  reset_dt = parse_time(bucket.get("resetTime") or bucket.get("reset_time"))
-  if remaining is None and amount is not None:
-    return 1.0 if amount in (0, "0") and not isinstance(amount, bool) else None
-  if remaining is None and reset_dt is not None:
-    return 1.0
   if remaining is None or isinstance(remaining, bool):
     return None
   try:
     remaining_f = float(remaining)
   except (TypeError, ValueError):
     return None
-  if not math.isfinite(remaining_f):
+  return remaining_f if math.isfinite(remaining_f) else None
+
+
+def bucket_used(bucket):
+  """Return fraction used in [0.0, 1.0], or None if disabled/invalid."""
+  if not isinstance(bucket, dict) or bucket.get("disabled") is True:
     return None
-  return round(max(0.0, min(1.0, 1.0 - remaining_f)), 4)
+  remaining_f = _raw_remaining_fraction(bucket)
+  if remaining_f is not None:
+    return round(max(0.0, min(1.0, 1.0 - remaining_f)), 4)
+  raw_remaining = bucket.get("remainingFraction", bucket.get("remaining_fraction"))
+  amount = bucket.get("remainingAmount", bucket.get("remaining_amount"))
+  reset_dt = parse_time(bucket.get("resetTime") or bucket.get("reset_time"))
+  if raw_remaining is None and amount is not None:
+    return 1.0 if amount in (0, "0") and not isinstance(amount, bool) else None
+  if raw_remaining is None and reset_dt is not None:
+    return 1.0
+  return None
 
 
 def _group_identity(raw_name):
@@ -165,26 +171,26 @@ def parse_quota_summary(summary, now_ts=None):
 
       meta = _bucket_window_meta(bucket)
       reset_dt = parse_time(bucket.get("resetTime") or bucket.get("reset_time"))
-      desc = sanitize_text(bucket.get("description") or "", MAX_DESC_LEN)
+      raw_remaining = _raw_remaining_fraction(bucket)
+      is_full_exact = raw_remaining is not None and raw_remaining >= 1.0
 
       is_untouched = False
       resets_at = ""
-      if percent == 0.0:
+      if reset_dt is not None and reset_dt.timestamp() <= now_ts:
+        percent = 0.0
+        is_untouched = True
+      elif is_full_exact:
         if reset_dt is None:
           is_untouched = True
         else:
           reset_ts = reset_dt.timestamp()
           span_sec = meta["spanMs"] / 1000.0 if meta["spanMs"] > 0 else 0.0
-          if (span_sec > 0 and abs((reset_ts - now_ts) - span_sec) <= UNTOUCHED_RESET_TOLERANCE_SEC) or not desc:
+          if span_sec > 0 and abs((reset_ts - now_ts) - span_sec) <= UNTOUCHED_RESET_TOLERANCE_SEC:
             is_untouched = True
           else:
             resets_at = reset_dt.isoformat()
       elif reset_dt is not None:
-        if reset_dt.timestamp() <= now_ts:
-          percent = 0.0
-          is_untouched = True
-        else:
-          resets_at = reset_dt.isoformat()
+        resets_at = reset_dt.isoformat()
 
       windows.append((
         (meta["order"], b_seq),

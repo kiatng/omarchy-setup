@@ -179,6 +179,42 @@ class AgyQuotaTests(unittest.TestCase):
     self.assertEqual(ew["resetsAt"], "")
     self.assertTrue(ew["untouched"])
 
+  def test_tiny_usage_with_no_description_keeps_active_reset(self):
+    now_ts = 1796032000.0  # 2026-11-30T09:46:40Z
+    summary = {
+      "groups": [
+        {
+          "displayName": "Gemini Models",
+          "buckets": [
+            {
+              "bucketId": "gemini-weekly",
+              "displayName": "Weekly Limit Remaining",
+              "refreshWindowLabel": "weekly",
+              # Rounds to 0.0000 used, but is strictly < 1.0 and has a real resetTime.
+              "remainingFraction": 0.99996,
+              "resetTime": "2026-12-07T09:17:33Z",
+            },
+            {
+              "bucketId": "gemini-5h",
+              "displayName": "Five Hour Limit Remaining",
+              "refreshWindowLabel": "5h",
+              "remainingFraction": 1,
+              "resetTime": "2026-11-30T14:46:45Z",
+            },
+          ],
+        }
+      ]
+    }
+    groups = agy_quota.parse_quota_summary(summary, now_ts=now_ts)
+    self.assertEqual(len(groups), 1)
+    weekly, five_h = groups[0]["windows"]
+    self.assertEqual(weekly["percent"], 0.0)
+    self.assertEqual(weekly["resetsAt"], "2026-12-07T09:17:33+00:00")
+    self.assertFalse(weekly["untouched"])
+    self.assertEqual(five_h["percent"], 0.0)
+    self.assertEqual(five_h["resetsAt"], "")
+    self.assertTrue(five_h["untouched"])
+
   def test_markup_neutralization_and_bounds(self):
     now_ts = 1796032000.0
     groups_in = []
