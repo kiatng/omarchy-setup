@@ -215,6 +215,76 @@ class AgyQuotaTests(unittest.TestCase):
     self.assertEqual(five_h["resetsAt"], "")
     self.assertTrue(five_h["untouched"])
 
+  def test_retrieve_user_quota_summary_active_gemini_and_exhausted_3p(self):
+    now_ts = 1796034000.0  # 2026-11-30T10:20:00Z
+    summary = {
+      "groups": [
+        {
+          "displayName": "Gemini Models",
+          "description": "Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Argon, Gemini 4 Hydrogen, Gemini 3.8 Flash",
+          "buckets": [
+            {
+              "bucketId": "gemini-weekly",
+              "displayName": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remainingFraction": 0.9916956,
+              "resetTime": "2026-12-07T09:36:12Z",
+            },
+            {
+              "bucketId": "gemini-5h",
+              "displayName": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remainingFraction": 0.9667824,
+              "resetTime": "2026-11-30T14:36:12Z",
+            },
+          ],
+        },
+        {
+          "displayName": "Claude and GPT models",
+          "description": "Models within this group: Claude Opus 5.5, Claude Sonnet 5.5, GPT-OSS 120B",
+          "buckets": [
+            {
+              "bucketId": "3p-weekly",
+              "displayName": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remainingFraction": 0.5,
+              "resetTime": "2026-12-07T09:17:33Z",
+            },
+            {
+              "bucketId": "3p-5h",
+              "displayName": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remainingFraction": 0,
+              "resetTime": "2026-11-30T14:17:33Z",
+            },
+          ],
+        },
+      ]
+    }
+    groups = agy_quota.parse_quota_summary(summary, now_ts=now_ts)
+    self.assertEqual([g["id"] for g in groups], ["gemini", "claude-gpt"])
+
+    gw, g5 = groups[0]["windows"]
+    self.assertEqual([gw["segments"], g5["segments"]], [7, 5])
+    self.assertAlmostEqual(gw["percent"], 0.0083)
+    self.assertEqual(gw["resetsAt"], "2026-12-07T09:36:12+00:00")
+    self.assertFalse(gw["untouched"])
+    self.assertAlmostEqual(g5["percent"], 0.0332)
+    self.assertEqual(g5["resetsAt"], "2026-11-30T14:36:12+00:00")
+    self.assertFalse(g5["untouched"])
+
+    cw, c5 = groups[1]["windows"]
+    self.assertEqual([cw["segments"], c5["segments"]], [7, 5])
+    self.assertEqual(cw["percent"], 0.5)
+    self.assertEqual(c5["percent"], 1.0)
+    self.assertEqual(c5["resetsAt"], "2026-11-30T14:17:33+00:00")
+    self.assertFalse(c5["untouched"])
+
+  def test_agy_user_agent_format(self):
+    ua = agy_quota.agy_user_agent()
+    self.assertTrue(ua.startswith("antigravity/cli/"), ua)
+    self.assertIn("aidev_client; os_type=", ua)
+
   def test_markup_neutralization_and_bounds(self):
     now_ts = 1796032000.0
     groups_in = []

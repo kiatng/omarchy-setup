@@ -7,16 +7,19 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
 import re
 import runpy
 import shutil
+import subprocess
 import sys
 import time
 import urllib.request
 
 sys.dont_write_bytecode = True
 
-AICODE_QUOTA_URL = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus"
+DEFAULT_CLOUD_CODE_URL = "https://daily-cloudcode-pa.googleapis.com"
+DEFAULT_AGY_VERSION = "1.5.20"
 CACHE_TTL_SEC = 60
 HTTP_TIMEOUT_SEC = 8
 MAX_GROUPS = 8
@@ -309,28 +312,50 @@ def load_agy_collector():
   return runpy.run_path(collector)
 
 
-def fetch_aicode_quota_summary(token, open_json):
+def agy_user_agent():
+  version = DEFAULT_AGY_VERSION
+  agy_bin = shutil.which("agy")
+  if agy_bin:
+    try:
+      raw = subprocess.check_output([agy_bin, "--version"], text=True, stderr=subprocess.DEVNULL, timeout=2).strip()
+      match = re.match(r"^\d+\.\d+\.\d+", raw)
+      if match:
+        version = match.group(0)
+    except Exception:
+      pass
+  plat = sys.platform
+  os_type = "darwin" if plat == "darwin" else ("windows" if plat.startswith("win") else "linux")
+  machine = platform.machine().lower()
+  if machine in ("x86_64", "amd64"):
+    arch = "amd64"
+  elif machine in ("aarch64", "arm64"):
+    arch = "arm64"
+  else:
+    arch = machine or "amd64"
+  return f"antigravity/cli/{version} (aidev_client; os_type={os_type}; arch={arch})"
+
+
+def post_cloud_code(endpoint, token, body, open_json, user_agent):
+  base = (os.environ.get("CLOUD_CODE_URL") or DEFAULT_CLOUD_CODE_URL).rstrip("/")
+  if not base.startswith("https://"):
+    base = DEFAULT_CLOUD_CODE_URL
   request = urllib.request.Request(
-    AICODE_QUOTA_URL,
-    method="GET",
+    f"{base}/v1internal:{endpoint}",
+    data=json.dumps(body or {}).encode("utf-8"),
     headers={
       "Authorization": f"Bearer {token}",
-      "User-Agent": "antigravity",
+      "Content-Type": "application/json",
+      "User-Agent": user_agent,
     },
   )
-  payload = open_json(request, timeout=HTTP_TIMEOUT_SEC)
-  if not isinstance(payload, dict):
-    return None
-  summary = payload.get("quotaSummary")
-  if not isinstance(summary, dict) or not isinstance(summary.get("groups"), list):
-    return None
-  return summary
+  return open_json(request, timeout=HTTP_TIMEOUT_SEC)
 
 
-def fetch_cloud_code_quota_summary(token, mod):
-  assist = mod["post"]("loadCodeAssist", token)
+def fetch_cloud_code_quota_summary(token, mod, user_agent):
+  open_json = mod["open_json"]
+  assist = post_cloud_code("loadCodeAssist", token, {}, open_json, user_agent)
   project = mod["project_body"](assist)
-  summary = mod["post"]("retrieveUserQuotaSummary", token, project)
+  summary = post_cloud_code("retrieveUserQuotaSummary", token, project, open_json, user_agent)
   if not isinstance(summary, dict) or not isinstance(summary.get("groups"), list):
     return None
   return summary
@@ -357,38 +382,23 @@ def collect_agy_quota(force=False):
           return cached
 
   http_error = mod["HttpError"]
-  open_json = mod["open_json"]
+  user_agent = agy_user_agent()
 
   for entry in fresh:
     token = entry.get("accessToken") or ""
     if not token:
       continue
     groups = []
-    auth_failed = False
 
     try:
-      summary = fetch_aicode_quota_summary(token, open_json)
+      summary = fetch_cloud_code_quota_summary(token, mod, user_agent)
       if summary is not None:
         groups = parse_quota_summary(summary, now)
     except http_error as err:
       if err.status in (401, 403):
-        auth_failed = True
+        continue
     except Exception:
       pass
-
-    if auth_failed:
-      continue
-
-    if not groups:
-      try:
-        summary = fetch_cloud_code_quota_summary(token, mod)
-        if summary is not None:
-          groups = parse_quota_summary(summary, now)
-      except http_error as err:
-        if err.status in (401, 403):
-          continue
-      except Exception:
-        pass
 
     if groups:
       fetched_ms = int(now * 1000)
