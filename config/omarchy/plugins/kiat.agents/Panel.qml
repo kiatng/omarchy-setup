@@ -612,6 +612,41 @@ Panel {
     return out
   }
 
+  function displayLimitGroups(p) {
+    if (!p || !p.limitGroups || !(p.limitGroups.length > 0)) return []
+    var out = []
+    for (var i = 0; i < p.limitGroups.length; i++) {
+      var group = p.limitGroups[i] || {}
+      var rawWindows = group.windows || []
+      var groupName = String(group.name || "")
+      var groupDescription = String(group.description || "")
+      var wins = []
+      for (var j = 0; j < rawWindows.length; j++) {
+        var entry = rawWindows[j] || {}
+        var percent = Number(entry.percent)
+        if (!(percent >= 0)) continue
+        var win = limitWindow(entry.label, percent, entry.resetsAt, entry.title)
+        win.displayTitle = String(entry.displayTitle || "")
+        win.segments = Number(entry.segments || 0)
+        win.spanMs = Number(entry.spanMs || 0)
+        win.untouched = entry.untouched === true || (win.resetAt === "" && win.percent === 0)
+        win.groupName = groupName
+        win.groupDescription = groupDescription
+        win.scoped = []
+        wins.push(win)
+      }
+      if (wins.length > 0) {
+        out.push({
+          id: String(group.id || i),
+          name: groupName,
+          description: groupDescription,
+          windows: wins
+        })
+      }
+    }
+    return out
+  }
+
   // The window that decides how much room is left — the fullest one, since
   // that is what stops the next prompt.
   function bindingWindow(p) {
@@ -1415,6 +1450,7 @@ Panel {
     property int providerIndex: -1
     readonly property var accounts: root.providerAccounts(provider)
     readonly property bool multi: accounts.length > 1
+    readonly property var limitGroups: root.displayLimitGroups(provider)
     readonly property var windows: root.displayWindows(provider)
     readonly property var balance: provider ? (provider.balance || null) : null
     spacing: Style.space(16)
@@ -1510,12 +1546,68 @@ Panel {
 
 
     Column {
-      visible: !section.multi && section.windows.length > 0
+      visible: !section.multi && section.limitGroups.length > 0
+      width: parent.width
+      spacing: Style.space(14)
+
+      Repeater {
+        model: section.multi ? [] : section.limitGroups
+
+        Column {
+          id: groupBlock
+          required property var modelData
+          width: section.width
+          spacing: Style.space(8)
+
+          Text {
+            id: groupHeader
+            width: parent.width
+            textFormat: Text.PlainText
+            text: groupBlock.modelData.name
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            elide: Text.ElideRight
+
+            HoverHandler { id: groupHeaderHover }
+
+            PanelToolTip {
+              visible: groupHeaderHover.hovered && groupBlock.modelData.description !== ""
+              implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, Style.space(320))
+              text: groupBlock.modelData.description
+            }
+          }
+
+          Column {
+            width: parent.width
+            spacing: Style.space(10)
+
+            Repeater {
+              model: groupBlock.modelData.windows
+
+              CompactLimit {
+                required property var modelData
+                width: groupBlock.width
+                window: modelData
+                providerId: section.provider ? section.provider.providerId : ""
+                bankedText: root.bankedResetText(section.provider.providerId, "", modelData)
+                stale: !!section.provider && section.provider.limitsStale === true
+                fetchedAt: section.provider ? Number(section.provider.limitsFetchedAt || 0) : 0
+              }
+            }
+          }
+        }
+      }
+    }
+
+    Column {
+      visible: !section.multi && section.limitGroups.length === 0 && section.windows.length > 0
       width: parent.width
       spacing: Style.space(12)
 
       Repeater {
-        model: section.multi ? [] : section.windows
+        model: section.multi || section.limitGroups.length > 0 ? [] : section.windows
 
         CompactLimit {
           required property var modelData
@@ -2044,7 +2136,7 @@ Panel {
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
     // The share of the window still to run, for the tank's needle.
-    readonly property real spanMs: window ? root.windowSpanMs(window.title) : 0
+    readonly property real spanMs: window ? (Number(window.spanMs) > 0 ? Number(window.spanMs) : root.windowSpanMs(window.title)) : 0
     readonly property real refFraction: {
       if (!window || resetMs <= 0 || spanMs <= 0) return -1
       return root.clamp(resetMs / spanMs, 0, 1)
@@ -2104,16 +2196,24 @@ Panel {
       text: {
         var lines = []
         if (compact.window) {
-          var windowName = root.windowDisplayTitle(compact.window.title)
+          var groupName = String(compact.window.groupName || "")
+          var titleLabel = compactTitleRow.baseTitle || root.windowDisplayTitle(compact.window.title)
+          var windowName = groupName !== "" ? (groupName + " " + titleLabel) : titleLabel
           var used = Commons.I18n.formatNumber(Math.round(compact.window.percent * 100))
-          lines.push(compact.resetMs > 0
-            ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
-            : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          if (compact.resetMs > 0)
+            lines.push(Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs)))
+          else if (compact.window.untouched === true)
+            lines.push(bankedStrings.t("agy.windowAvailable").arg(windowName).arg(used))
+          else
+            lines.push(Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
         }
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
             ? Commons.I18n.t("agents.lastUpdatedAgo").arg(root.formatDuration(root.nowMs - compact.fetchedAt))
             : compact.fetchedAt > 0 ? Commons.I18n.t("agents.lastUpdatedJustNow") : Commons.I18n.t("agents.lastUpdatedUnknown"))
+        var groupDesc = compact.window ? String(compact.window.groupDescription || "") : ""
+        if (groupDesc !== "")
+          lines.push(groupDesc)
         for (var i = 0; i < compact.scoped.length; i++)
           lines.push(root.scopedAllowanceText(compact.scoped[i], compact.window ? compact.window.title : ""))
         return lines.join("\n")
@@ -2122,7 +2222,13 @@ Panel {
 
     Item {
       id: compactTitleRow
-      readonly property string baseTitle: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
+      readonly property string baseTitle: {
+        if (!compact.window) return ""
+        var dt = String(compact.window.displayTitle || "")
+        if (dt === "5-hour") return bankedStrings.t("window.fiveHour")
+        if (dt !== "" && dt !== String(compact.window.title || "")) return dt
+        return root.windowDisplayTitle(compact.window.title)
+      }
       readonly property string copilotSuffix: compact.providerId === "copilot" ? root.copilotUsageSuffix() : ""
       width: compact.titleWidth
       height: compactTitle.implicitHeight
@@ -2164,7 +2270,14 @@ Panel {
       anchors.rightMargin: Style.space(10)
       y: (compact.rowHeight - height) / 2
       value: compact.window ? compact.window.percent : -1
-      segments: compact.window && compact.window.title === "Monthly" ? 4 : 7
+      segments: {
+        if (!compact.window) return 7
+        var explicit = Number(compact.window.segments || 0)
+        if (explicit > 0) return explicit
+        if (compact.window.title === "Monthly") return 4
+        if (compact.window.title === "Session") return 5
+        return 7
+      }
       alarming: compact.alarming
       refFraction: compact.refFraction
     }

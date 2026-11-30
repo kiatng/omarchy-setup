@@ -8,5 +8,7 @@
     "one": "Banked resets: %1 Fable-only",
     "other": "Banked resets: %1 Fable-only"
   },
-  "resets.expiry": "%1 \u00b7 expires %2"
+  "resets.expiry": "%1 \u00b7 expires %2",
+  "window.fiveHour": "5-hour",
+  "agy.windowAvailable": "%1: %2% used \u00b7 Quota available"
 }

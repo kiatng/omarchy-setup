@@ -14,6 +14,33 @@ Item {
   property var settings: ({})
   property var bankedResets: ({})
   property var copilotQuota: null
+  property var agyQuota: null
+
+  Process {
+    id: agyQuotaProcess
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          var parsed = JSON.parse(text)
+          if (parsed && parsed.available && parsed.groups && parsed.groups.length > 0) {
+            root.agyQuota = parsed
+            root.dataRevision++
+          }
+        } catch (error) {
+          // Keep last known agyQuota on parse failure.
+        }
+      }
+    }
+  }
+
+  function refreshAgyQuota(force) {
+    if (agyQuotaProcess.running || !providerEnabled("agy")) return
+    var command = ["python3", Qt.resolvedUrl("agy_quota.py").toString().replace(/^file:\/\//, "")]
+    if (force === true) command.push("--force")
+    agyQuotaProcess.command = command
+    agyQuotaProcess.running = true
+  }
 
   Process {
     id: copilotQuotaProcess
@@ -109,6 +136,7 @@ Item {
       path: root.usageDir + "/" + modelData + ".json"
       onRecordChanged: {
         if (agentId === "copilot") root.refreshCopilotQuota()
+        if (agentId === "agy") root.refreshAgyQuota(false)
         root.recordsChanged()
       }
     }
@@ -170,6 +198,7 @@ Item {
   Component.onCompleted: {
     rescanAgents()
     refreshCopilotQuota()
+    refreshAgyQuota(false)
     if (syncConfigured()) scheduleSync()
   }
 
@@ -241,6 +270,7 @@ Item {
 
   function runUpdate(kind, agentIds) {
     refreshBankedResets()
+    if (!agentIds || agentIds.indexOf("agy") >= 0) refreshAgyQuota(kind === "force")
     if (updateProcess.running) {
       // Collapse queued requests to one full rerun; a forced refresh outranks
       // the cheaper kinds it might have been queued behind.
@@ -381,12 +411,23 @@ Item {
   }
 
   function displayProvider(record) {
-    var stats = syncedStatsFor(String(record.id))
+    var providerId = String(record.id)
+    var stats = syncedStatsFor(providerId)
     var synced = !!stats
     var deviceCount = synced ? Number(stats.deviceCount || aggregateData.deviceCount || 0) : 0
+    var useAgyQuota = providerId === "agy" && root.agyQuota && root.agyQuota.available
+      && root.agyQuota.groups && root.agyQuota.groups.length > 0
+    var agyLimits = []
+    if (useAgyQuota) {
+      for (var gi = 0; gi < root.agyQuota.groups.length; gi++) {
+        var group = root.agyQuota.groups[gi]
+        var wins = group && group.windows ? group.windows : []
+        for (var wi = 0; wi < wins.length; wi++) agyLimits.push(wins[wi])
+      }
+    }
 
     return {
-      providerId: String(record.id),
+      providerId: providerId,
       providerName: String(record.name || record.id),
       ready: record.ready === true || synced,
       usageStatusText: String(record.usageStatusText || ""),
@@ -394,9 +435,12 @@ Item {
 
       // Rate limits and balances stay per-account and are never merged
       // across devices.
-      limits: Array.isArray(record.limits) ? record.limits : [],
-      limitsStale: record.limitsStale === true,
-      limitsFetchedAt: numberValue(record.limitsFetchedAt),
+      limits: useAgyQuota ? agyLimits : (Array.isArray(record.limits) ? record.limits : []),
+      limitGroups: useAgyQuota ? root.agyQuota.groups : [],
+      limitsStale: useAgyQuota ? (root.agyQuota.stale === true) : (record.limitsStale === true),
+      limitsFetchedAt: useAgyQuota
+        ? (numberValue(root.agyQuota.fetchedAtMs) || numberValue(record.limitsFetchedAt))
+        : numberValue(record.limitsFetchedAt),
       tierLabel: String(record.tierLabel || ""),
       // Every subscription account's own limits, once there's more than one.
       accounts: Array.isArray(record.accounts) ? record.accounts : [],
