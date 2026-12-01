@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "local.google-workspace",
+  "name": "Gmail and Google Calendar",
+  "version": "1.0.0",
+  "author": "kiat",
+  "description": "Open Gmail and Google Calendar in a vertical split.",
+  "kinds": ["bar-widget"],
+  "activation": "on-demand",
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Gmail and Google Calendar",
+    "description": "Open Gmail to the left of Google Calendar in a dedicated workspace.",
+    "category": "Launcher",
+    "allowMultiple": false
+  }
+}

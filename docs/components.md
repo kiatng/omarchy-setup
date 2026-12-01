@@ -24,9 +24,9 @@ Use the matching section only. Commands assume installation; source paths link i
 
 ## Gmail and Google Calendar
 
-On a machine with the local `local.google-workspace` plugin configured, click the envelope in the top bar to open the **Google Workspace** workspace. Gmail opens on the left and Google Calendar on the right. Clicking again brings you back to the same workspace and reuses the open windows.
-
-The setup installer does not include this plugin.
+- **Use:** click the envelope in the top bar to open the **Google Workspace** workspace. Gmail opens on the left and Google Calendar on the right. Clicking again reuses the open windows.
+- **Configure:** Omarchy launches the sites in a Chromium-based browser. Sign in to Google there if needed.
+- **Source:** [local.google-workspace](../config/omarchy/plugins/local.google-workspace).
 
 ## My Weather
 

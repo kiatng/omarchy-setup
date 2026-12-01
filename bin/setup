@@ -14,7 +14,8 @@ import time
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
-PLUGINS = ('kiat.clock','kiat.weather','kiat.network','kiat.notifications','kiat.idle','kiat.workspace-map')
+GOOGLE_WORKSPACE_PLUGIN = 'local.google-workspace'
+PLUGINS = ('kiat.clock','kiat.weather','kiat.network','kiat.notifications','kiat.idle','kiat.workspace-map',GOOGLE_WORKSPACE_PLUGIN)
 
 def safe(home, relative):
     rel = Path(relative)
@@ -63,6 +64,7 @@ def layout(existing, agents=False, relay=False):
             sections[section].append({'id':plugin})
     add('centerBegin','kiat.vigil')
     add('centerEnd','kiat.weather')
+    add('right',GOOGLE_WORKSPACE_PLUGIN)
     if agents: add('right','kiat.agents')
     if relay: add('right','kiat.relay')
     disabled=config.setdefault('disabledPlugins',[])

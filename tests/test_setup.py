@@ -38,6 +38,26 @@ class SetupTests(unittest.TestCase):
         setup.restore(self.home,backup,self.plan())
         self.assertEqual(path.read_bytes(),before)
         self.assertFalse((self.home/'.config/omarchy/plugins/kiat.vigil/BarWidget.qml').exists())
+    def test_google_workspace_plugin_installs_and_preserves_existing_slot(self):
+        plugin_id = 'local.google-workspace'
+        shell = self.home/'.config/omarchy/shell.json'
+        shell.parent.mkdir(parents=True)
+        shell.write_text(json.dumps({'bar': {'layout': {'left': [plugin_id]}}}))
+        setup.apply(self.home,self.plan())
+
+        config = json.loads(shell.read_text())
+        sections = config['bar']['layout']
+        self.assertEqual(sections['left'],[plugin_id])
+        self.assertNotIn({'id':plugin_id},sections['right'])
+        plugin = shell.parent/'plugins'/plugin_id
+        manifest = json.loads((plugin/'manifest.json').read_text())
+        self.assertEqual(manifest['id'],plugin_id)
+        self.assertTrue((plugin/manifest['entryPoints']['barWidget']).is_file())
+        self.assertTrue((plugin/'launch.sh').stat().st_mode & 0o100)
+
+        default_config = setup.layout({'bar':{'layout':{'right':[]}}})
+        self.assertIn({'id':plugin_id},default_config['bar']['layout']['right'])
+
     def test_launcher_uses_target_home_and_safe_quotes(self):
         launch=self.plan()['.config/omarchy/ambient/launch'][0].decode()
         self.assertIn(str(self.home),launch)
