@@ -22,6 +22,12 @@ Use the matching section only. Commands assume installation; source paths link i
 - **Configure:** `HOME_ZONE` in installed `~/.config/omarchy/plugins/kiat.clock/clock.py`; portable default UTC. Keep personal changes local or in a private backup.
 - **Source:** [kiat.clock](../config/omarchy/plugins/kiat.clock).
 
+## Gmail and Google Calendar
+
+On a machine with the local `local.google-workspace` plugin configured, click the envelope in the top bar to open the **Google Workspace** workspace. Gmail opens on the left and Google Calendar on the right. Clicking again brings you back to the same workspace and reuses the open windows.
+
+The setup installer does not include this plugin.
+
 ## My Weather
 
 - **Use:** open the bar weather pill for details and its weather settings form. Uses Omarchy/Open-Meteo location behavior; review [privacy](privacy.md).
