@@ -19,6 +19,8 @@ Panel {
     property var anchorItem: null
     property var hostWidget: null
     readonly property var barIdentity: hostWidget || root
+    readonly property var appLibrary: root.bar && root.bar.shell ? root.bar.shell.appLibrary : null
+    property var pendingLaunchEntry: null
     property bool canGoBack: false
     property bool canGoForward: false
 
@@ -58,7 +60,11 @@ Panel {
     function open() {
         Model.ensureInitialWorkspace(Hyprland)
         syncHistory()
+        panel.appQuery = ""
+        panel.appResults = []
+        panel.appSelectedIndex = 0
         panel.refreshData()
+        if (!bindingResolver.running) bindingResolver.running = true
         root.controller.show()
         Qt.callLater(function() {
             if (root.opened) setCenterHoverRevealSuppressed(true)
@@ -107,7 +113,7 @@ Panel {
                     var parsed = JSON.parse(String(text || "{}"))
                     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
                         panel.terminalProcs = parsed
-                        panel.workspaceData = Model.buildWorkspaceData(Hyprland, panel.terminalProcs)
+                        panel.workspaceData = Model.buildWorkspaceData(Hyprland, panel.terminalProcs, panel.specialShortcuts)
                     }
                 } catch (e) {
                 }
@@ -121,6 +127,27 @@ Panel {
         }
     }
 
+    Process {
+        id: bindingResolver
+        command: ["hyprctl", "binds", "-j"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    var bindings = JSON.parse(String(text))
+                    if (!Array.isArray(bindings)) throw new Error("expected a list of bindings")
+                    panel.specialShortcuts = Model.specialWorkspaceShortcuts(bindings)
+                    panel.workspaceData = Model.buildWorkspaceData(Hyprland, panel.terminalProcs, panel.specialShortcuts)
+                } catch (e) {
+                    console.warn("Workspace Map: could not read workspace shortcuts:", e)
+                }
+            }
+        }
+        onExited: function(exitCode) {
+            if (exitCode !== 0) console.warn("Workspace Map: hyprctl binds failed:", exitCode)
+        }
+    }
+
     KeyboardPanel {
         id: panel
         anchorItem: root.anchorItem
@@ -128,30 +155,73 @@ Panel {
         bar: root.bar
         open: root.opened
         centerOnBar: false
-        focusTarget: panel.loadedContent
+        focusTarget: panel.loadedContent ? panel.loadedContent.searchInput : null
         padding: Commons.Style.space(12)
-        contentWidth: panel.fittedContentWidth(Commons.Style.space(860))
+        contentWidth: panel.fittedContentWidth(Commons.Style.space(panel.hasSpecialWorkspaces ? 1100 : 860))
         contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Commons.Style.space(700))
 
         readonly property int maxWindowsPerWorkspace: 8
         property var workspaceData: []
         property var terminalProcs: ({})
+        property var specialShortcuts: ({})
+        readonly property bool hasSpecialWorkspaces: workspaceData.length > 0 && workspaceData[workspaceData.length - 1].isSpecial === true
+        property string appQuery: ""
+        property var appResults: []
+        property int appSelectedIndex: 0
         property bool pendingProcRefresh: false
         readonly property string procScriptPath: decodeURIComponent(Qt.resolvedUrl("terminal_procs.py").toString().replace(/^file:\/\//, ""))
 
-        signal workspaceSelected(int workspaceId, string monitorName)
+        onLoadedContentChanged: {
+            if (open && loadedContent) Qt.callLater(function() {
+                if (panel.open && panel.focusTarget) panel.focusTarget.forceActiveFocus()
+            })
+        }
 
-        onWorkspaceSelected: function(workspaceId, monitorName) {
-            var id = Number(workspaceId)
+        signal workspaceSelected(var workspace)
+
+        onWorkspaceSelected: function(workspace) {
             root.close()
-            if (isFinite(id)) {
-                Hyprland.dispatch('hl.dsp.focus({ workspace = "' + Math.round(id) + '" })')
+            if (workspace.isSpecial) {
+                Hyprland.dispatch("hl.dsp.workspace.toggle_special(" + JSON.stringify(workspace.name.substring(8)) + ")")
+            } else {
+                var id = Number(workspace.id)
+                var target = id > 0 ? String(Math.round(id)) : "name:" + workspace.name
+                Hyprland.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify(target) + " })")
             }
         }
 
         function refreshData() {
-            panel.workspaceData = Model.buildWorkspaceData(Hyprland, panel.terminalProcs)
+            panel.workspaceData = Model.buildWorkspaceData(Hyprland, panel.terminalProcs, panel.specialShortcuts)
+            refreshAppResults()
             refreshTerminalProcs()
+        }
+
+        function refreshAppResults() {
+            if (!root.appLibrary || !panel.appQuery.trim()) {
+                panel.appResults = []
+                panel.appSelectedIndex = 0
+                return
+            }
+            root.appLibrary.refreshIcons()
+            panel.appResults = root.appLibrary.sortedEntries(panel.appQuery)
+            panel.appSelectedIndex = Math.max(0, Math.min(panel.appSelectedIndex, panel.appResults.length - 1))
+        }
+
+        function launchApp(index) {
+            var row = panel.appResults[index]
+            var entry = row ? row.entry : null
+            if (!entry || !root.appLibrary) return
+
+            var monitorName = hostWidget && hostWidget.screenName ? String(hostWidget.screenName) : ""
+            var focusedMonitor = Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name || "") : ""
+            root.close()
+            if (monitorName && monitorName !== focusedMonitor) {
+                Hyprland.dispatch('hl.dsp.focus({ monitor = "' + monitorName.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '" })')
+                launchTimer.restart()
+                root.pendingLaunchEntry = entry
+            } else {
+                root.appLibrary.launch(entry.id, root.appLibrary.entryName(entry))
+            }
         }
 
         function refreshTerminalProcs() {
@@ -226,8 +296,10 @@ Panel {
 
         content: PanelKeyCatcher {
             id: keyCatcher
+            property alias searchInput: appSearchInput
             implicitHeight: contentColumn.implicitHeight
             anchors.fill: parent
+            blocked: appSearchInput.activeFocus
             onCloseRequested: root.close()
             onTabRequested: function(direction) { root.switchPanel(direction) }
             onTextKey: function(t) {
@@ -289,11 +361,87 @@ Panel {
                         }
                     }
 
+                    Item {
+                        Layout.preferredWidth: Commons.Style.space(220)
+                        Layout.preferredHeight: Commons.Style.space(30)
+
+                        TextInput {
+                            id: appSearchInput
+                            anchors.fill: parent
+                            verticalAlignment: TextInput.AlignVCenter
+                            clip: true
+                            color: contentColumn.fg
+                            selectionColor: contentColumn.accent
+                            selectedTextColor: contentColumn.fg
+                            font.family: contentColumn.fontFamily
+                            font.pixelSize: Commons.Style.font.body
+                            onTextChanged: {
+                                if (panel.appQuery !== text) {
+                                    panel.appQuery = text
+                                    panel.appSelectedIndex = 0
+                                    panel.refreshAppResults()
+                                }
+                            }
+                            Keys.onPressed: function(event) {
+                                if (panel.appQuery !== "" && panel.appResults.length > 0) {
+                                    if (event.key === Qt.Key_Down) {
+                                        panel.appSelectedIndex = Math.min(panel.appSelectedIndex + 1, panel.appResults.length - 1)
+                                        appSearchResults.positionViewAtIndex(panel.appSelectedIndex, ListView.Contain)
+                                        event.accepted = true
+                                        return
+                                    } else if (event.key === Qt.Key_Up) {
+                                        panel.appSelectedIndex = Math.max(panel.appSelectedIndex - 1, 0)
+                                        appSearchResults.positionViewAtIndex(panel.appSelectedIndex, ListView.Contain)
+                                        event.accepted = true
+                                        return
+                                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        panel.launchApp(panel.appSelectedIndex)
+                                        event.accepted = true
+                                        return
+                                    }
+                                }
+                                if (event.key === Qt.Key_Escape) {
+                                    if (text) text = ""
+                                    else root.close()
+                                    event.accepted = true
+                                } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                                    root.switchPanel((event.modifiers & Qt.ShiftModifier) || event.key === Qt.Key_Backtab ? -1 : 1)
+                                    event.accepted = true
+                                }
+                            }
+                        }
+
+                        Connections {
+                            target: panel
+                            function onAppQueryChanged() {
+                                if (appSearchInput.text !== panel.appQuery) {
+                                    appSearchInput.text = panel.appQuery
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.fill: appSearchInput
+                            visible: !appSearchInput.text && !appSearchInput.preeditText
+                            textFormat: Text.PlainText
+                            text: "Go..."
+                            verticalAlignment: Text.AlignVCenter
+                            color: contentColumn.fg
+                            opacity: 0.58
+                            font.family: contentColumn.fontFamily
+                            font.pixelSize: Commons.Style.font.body
+                            leftPadding: appSearchInput.leftPadding + (appSearchInput.activeFocus ? Commons.Style.space(5) : 0)
+                            rightPadding: appSearchInput.rightPadding
+                            elide: Text.ElideRight
+                        }
+                    }
+
                     Item { Layout.fillWidth: true }
                 }
 
                 Flickable {
                     id: scrollArea
+                    visible: appSearchInput.text === ""
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     implicitHeight: workspaceGrid.implicitHeight
@@ -389,7 +537,7 @@ Panel {
                                             hoverEnabled: true
 
                                             onClicked: {
-                                                panel.workspaceSelected(workspaceData.id, monitorCol.monitorName)
+                                                panel.workspaceSelected(workspaceData)
                                             }
 
                                             Rectangle {
@@ -413,20 +561,25 @@ Panel {
                                                     spacing: Commons.Style.space(8)
 
                                                     Column {
-                                                        Layout.preferredWidth: Commons.Style.space(48)
+                                                        Layout.minimumWidth: Commons.Style.space(88)
+                                                        Layout.maximumWidth: Commons.Style.space(88)
+                                                        Layout.preferredWidth: Commons.Style.space(88)
                                                         Layout.alignment: Qt.AlignVCenter
                                                         spacing: Commons.Style.space(1)
 
                                                         Text {
                                                             width: parent.width
                                                             textFormat: Text.PlainText
-                                                            text: wsMouseArea.workspaceData.name
+                                                            text: wsMouseArea.workspaceData.isSpecial
+                                                                ? wsMouseArea.workspaceData.name.substring(8)
+                                                                : wsMouseArea.workspaceData.name
                                                             font.family: contentColumn.fontFamily
                                                             font.pixelSize: Commons.Style.font.body
                                                             font.weight: wsMouseArea.isActive ? Font.DemiBold : Font.Medium
                                                             color: wsMouseArea.isActive ? contentColumn.accent : contentColumn.fg
                                                             opacity: wsMouseArea.isActive ? 1 : 0.85
                                                             horizontalAlignment: Text.AlignHCenter
+                                                            elide: Text.ElideRight
                                                         }
 
                                                         Text {
@@ -439,6 +592,7 @@ Panel {
                                                             color: contentColumn.fg
                                                             opacity: 0.42
                                                             horizontalAlignment: Text.AlignHCenter
+                                                            elide: Text.ElideRight
                                                         }
                                                     }
 
@@ -551,8 +705,10 @@ Panel {
                                                             font.italic: true
                                                         }
                                                     }
+
                                                 }
                                             }
+
                                         }
                                     }
 
@@ -605,8 +761,105 @@ Panel {
                             }
                         }
                     }
+
+                }
+
+                    ListView {
+                        id: appSearchResults
+                        visible: appSearchInput.text !== ""
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: Math.max(Commons.Style.space(38),
+                            Math.min(panel.appResults.length, 8) * Commons.Style.space(41))
+                        clip: true
+                        spacing: Commons.Style.space(3)
+                        model: panel.appResults
+                        currentIndex: panel.appSelectedIndex
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        delegate: MouseArea {
+                            id: appResultRow
+                            required property var modelData
+                            required property int index
+                            width: appSearchResults.width
+                            height: Commons.Style.space(38)
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: panel.appSelectedIndex = index
+                            onClicked: panel.launchApp(index)
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Commons.Style.cornerRadius
+                                color: index === panel.appSelectedIndex
+                                    ? Util.alpha(contentColumn.accent, 0.15)
+                                    : (appResultRow.containsMouse ? Util.alpha(contentColumn.fg, 0.08) : "transparent")
+                                border.color: index === panel.appSelectedIndex
+                                    ? Util.alpha(contentColumn.accent, 0.55)
+                                    : "transparent"
+                                border.width: Commons.Style.spacing.hairline
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: Commons.Style.space(10)
+                                    anchors.rightMargin: Commons.Style.space(10)
+                                    spacing: Commons.Style.space(8)
+
+                                    Image {
+                                        Layout.preferredWidth: Commons.Style.space(20)
+                                        Layout.preferredHeight: Commons.Style.space(20)
+                                        source: root.appLibrary ? root.appLibrary.iconSource(modelData.entry.icon) : ""
+                                        sourceSize: Qt.size(Commons.Style.space(40), Commons.Style.space(40))
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        textFormat: Text.PlainText
+                                        text: root.appLibrary ? root.appLibrary.entryName(modelData.entry) : ""
+                                        color: contentColumn.fg
+                                        font.family: contentColumn.fontFamily
+                                        font.pixelSize: Commons.Style.font.body
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: panel.appResults.length === 0
+                            textFormat: Text.PlainText
+                            text: "No apps found"
+                            color: contentColumn.fg
+                            opacity: 0.5
+                            font.family: contentColumn.fontFamily
+                            font.pixelSize: Commons.Style.font.body
+                        }
+                    }
+
                 }
             }
         }
-    }
+
+        Timer {
+            id: launchTimer
+            interval: 60
+            onTriggered: {
+                if (root.pendingLaunchEntry && root.appLibrary) {
+                    var entry = root.pendingLaunchEntry
+                    root.pendingLaunchEntry = null
+                    root.appLibrary.launch(entry.id, root.appLibrary.entryName(entry))
+                }
+            }
+        }
+
+        Connections {
+            target: root.appLibrary
+            function onAppsChanged() {
+                if (root.opened) panel.refreshAppResults()
+            }
+        }
 }

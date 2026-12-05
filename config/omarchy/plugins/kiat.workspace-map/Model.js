@@ -137,12 +137,38 @@ function getTerminalPids(Hyprland) {
     return pids;
 }
 
-function buildWorkspaceData(Hyprland, terminalProcs) {
+function specialWorkspaceShortcuts(bindings) {
+    var descriptions = {
+        "Toggle scratchpad": "special:scratchpad",
+        "Toggle Quake console": "special:qconsole"
+    };
+    var shortcuts = {};
+    for (var i = 0; i < bindings.length; i++) {
+        var binding = bindings[i];
+        var workspace = descriptions[binding.description];
+        if (!workspace || shortcuts[workspace]) continue;
+        var modifiers = Number(binding.modmask) || 0;
+        var parts = [];
+        if (modifiers & 64) parts.push("Super");
+        if (modifiers & 4) parts.push("Ctrl");
+        if (modifiers & 8) parts.push("Alt");
+        if (modifiers & 1) parts.push("Shift");
+        var key = String(binding.key || "");
+        if (!key || (modifiers & ~(64 | 4 | 8 | 1))) continue;
+        parts.push(key.toLowerCase() === "grave" ? "~" : key.toUpperCase());
+        shortcuts[workspace] = parts.join("+");
+    }
+    return shortcuts;
+}
+
+function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
     var procs = terminalProcs || {};
+    var shortcuts = specialShortcuts || {};
     var monitors = Hyprland.monitors ? Hyprland.monitors.values : [];
     var workspaces = Hyprland.workspaces ? Hyprland.workspaces.values : [];
     var clients = Hyprland.toplevels ? Hyprland.toplevels.values : [];
     var result = [];
+    var specialWorkspaces = [];
 
     for (var m = 0; m < monitors.length; m++) {
         var monitor = monitors[m];
@@ -204,19 +230,27 @@ function buildWorkspaceData(Hyprland, terminalProcs) {
             var slot = ws.id > 0 ? (((ws.id - 1) % 10) + 1) : 0;
             var shortcutKey = slot === 10 ? "0" : String(slot);
 
-            monitorData.workspaces.push({
+            var isSpecial = String(ws.name || "").indexOf("special:") === 0;
+            var workspaceData = {
                 id: ws.id,
                 name: ws.name,
-                shortcut: slot > 0 ? ("Super+" + shortcutKey) : "",
+                monitorName: monitor.name,
+                isSpecial: isSpecial,
+                shortcut: isSpecial ? (shortcuts[ws.name] || "") : (slot > 0 ? ("Super+" + shortcutKey) : ""),
                 windows: windows,
                 hasWindows: windows.length > 0 || (ws.toplevels && ws.toplevels.values && ws.toplevels.values.length > 0),
                 isActive: !!(monitor.activeWorkspace && ws.id === monitor.activeWorkspace.id)
-            });
+            };
+            if (isSpecial) specialWorkspaces.push(workspaceData);
+            else monitorData.workspaces.push(workspaceData);
         }
 
         result.push(monitorData);
     }
 
+    if (specialWorkspaces.length) {
+        result.push({ name: "", description: "Special workspaces", workspaces: specialWorkspaces, isSpecial: true });
+    }
     return result;
 }
 

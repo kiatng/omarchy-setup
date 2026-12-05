@@ -6,7 +6,8 @@
   "author": "Kiat",
   "description": "Shows every screen, workspace, open window, and workspace history in a popup",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "menu"
   ],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
