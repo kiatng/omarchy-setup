@@ -34,6 +34,7 @@ Item {
   property bool stayAwakeStateLoaded: false
   property bool hasPendingStayAwakePersist: false
   property bool pendingStayAwakePersist: false
+  property bool idleMonitorRearming: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
   property string lastEvent: "starting"
@@ -263,15 +264,30 @@ Item {
     return applyStayAwake(!value, true, "ipc")
   }
 
+  function finishIdleMonitorRearm() {
+    root.idleMonitorRearming = false
+    if (idleMonitor.enabled) logEvent("idle-monitor-rearm", "timeout=" + idleMonitor.timeout)
+  }
+
+  // Quickshell 0.3.x IdleMonitor stops firing if timeout changes while enabled
+  // is already true (e.g. when shell is injected or shell.json is edited).
+  function rearmIdleMonitor() {
+    if (!root.idleEnabled || !root.idleTimersEnabled || root.shell === null) return
+    if (root.idleMonitorRearming) return
+    root.idleMonitorRearming = true
+    Qt.callLater(root.finishIdleMonitorRearm)
+  }
+
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
+  onFirstIdleTimeoutSecondsChanged: rearmIdleMonitor()
 
   IdleMonitor {
     id: idleMonitor
-    enabled: root.idleEnabled && root.idleTimersEnabled
+    enabled: root.idleEnabled && root.idleTimersEnabled && root.shell !== null && !root.idleMonitorRearming
     timeout: Math.max(1, root.firstIdleTimeoutSeconds)
     respectInhibitors: true
-    onIsIdleChanged: root.handleIdleChanged()
+    onIsIdleChanged: if (!root.idleMonitorRearming) root.handleIdleChanged()
   }
 
   Timer {
