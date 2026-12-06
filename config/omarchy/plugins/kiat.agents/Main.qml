@@ -255,7 +255,8 @@ Item {
   }
 
   function updateCommand(kind, agentIds) {
-    var command = ["omarchy-agent-usage-update"]
+    // Safe door (2026-12-06): Antigravity limits never come from Google's backend directly (Antigravity terms).
+    var command = [Qt.resolvedUrl("usage_update_safe.sh").toString().replace(/^file:\/\//, "")]
     if (kind === "force") command.push("--force")
     if (kind === "limits") command.push("--limits-only")
     var providers = settings && settings.providers ? settings.providers : {}

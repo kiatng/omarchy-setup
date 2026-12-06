@@ -103,6 +103,9 @@ def file_plan(home, agents=False, relay=False):
         out=Path(tmp)/'launch'
         generator.generate(Path(os.environ.get('OMARCHY_SETUP_LAUNCHER','/usr/share/omarchy/bin/omarchy-launch-screensaver')),out,home/ambient/'screensaver.py')
         writes[f'{ambient}/launch']=(out.read_bytes(),0o755)
+    if agents:
+        # Antigravity terms forbid calling Google's backend directly with the agy sign-in; shadow Omarchy's collector on PATH with the safe one.
+        writes['.local/bin/omarchy-agent-usage-agy']=(b'#!/bin/sh\nexec python3 "$HOME/.config/omarchy/plugins/kiat.agents/agy_usage_safe.py" "$@"\n',0o755)
     writes['.local/bin/omarchy-ambient-status']=(b'#!/bin/sh\nexec python3 "$HOME/.config/omarchy/ambient/screensaver.py" --status\n',0o755)
     reserve=safe(home,'.config/vigil/settings.json')
     writes['.config/vigil/settings.json']=(reserve.read_bytes() if reserve.exists() else b'{"reserve":15}\n',0o600)

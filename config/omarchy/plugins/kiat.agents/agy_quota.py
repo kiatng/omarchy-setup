@@ -18,7 +18,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 
-DEFAULT_CLOUD_CODE_URL = "https://daily-cloudcode-pa.googleapis.com"
+# (Google Cloud Code URL removed 2026-12-06: Antigravity terms; see agy_safe.py)
 DEFAULT_AGY_VERSION = "1.5.20"
 CACHE_TTL_SEC = 60
 HTTP_TIMEOUT_SEC = 8
@@ -335,91 +335,22 @@ def agy_user_agent():
   return f"antigravity/cli/{version} (aidev_client; os_type={os_type}; arch={arch})"
 
 
-def post_cloud_code(endpoint, token, body, open_json, user_agent):
-  base = (os.environ.get("CLOUD_CODE_URL") or DEFAULT_CLOUD_CODE_URL).rstrip("/")
-  if not base.startswith("https://"):
-    base = DEFAULT_CLOUD_CODE_URL
-  request = urllib.request.Request(
-    f"{base}/v1internal:{endpoint}",
-    data=json.dumps(body or {}).encode("utf-8"),
-    headers={
-      "Authorization": f"Bearer {token}",
-      "Content-Type": "application/json",
-      "User-Agent": user_agent,
-    },
-  )
-  return open_json(request, timeout=HTTP_TIMEOUT_SEC)
+# 2026-12-06: Antigravity's terms forbid calling Google's backend directly with the
+# agy sign-in. Quota now comes only through agy_safe (quota-axi -> agy's own CLI and
+# local language server). The old Cloud Code calls are removed on purpose.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agy_safe  # noqa: E402
 
-
-def fetch_cloud_code_quota_summary(token, mod, user_agent):
-  open_json = mod["open_json"]
-  assist = post_cloud_code("loadCodeAssist", token, {}, open_json, user_agent)
-  project = mod["project_body"](assist)
-  summary = post_cloud_code("retrieveUserQuotaSummary", token, project, open_json, user_agent)
-  if not isinstance(summary, dict) or not isinstance(summary.get("groups"), list):
-    return None
-  return summary
+post_cloud_code = agy_safe.refuse
+fetch_cloud_code_quota_summary = agy_safe.refuse
 
 
 def collect_agy_quota(force=False):
-  mod = load_agy_collector()
-  entries = mod["logins"]()
-  if not entries:
-    return {"available": False}
-
   now = time.time()
-  token_fresh = mod["token_fresh"]
-  ordered = sorted(entries, key=lambda e: (not token_fresh(e, now), -float(e.get("expiresAt") or 0)))
-  fresh = [e for e in ordered if token_fresh(e, now)]
-
-  if not force:
-    for entry in fresh:
-      cached = expire_cached_record(_read_cache(entry), now)
-      if cached and cached.get("available"):
-        fetched_ms = float(cached.get("fetchedAtMs") or 0)
-        if fetched_ms > 0 and (now * 1000.0 - fetched_ms) < CACHE_TTL_SEC * 1000.0:
-          cached["stale"] = False
-          return cached
-
-  http_error = mod["HttpError"]
-  user_agent = agy_user_agent()
-
-  for entry in fresh:
-    token = entry.get("accessToken") or ""
-    if not token:
-      continue
-    groups = []
-
-    try:
-      summary = fetch_cloud_code_quota_summary(token, mod, user_agent)
-      if summary is not None:
-        groups = parse_quota_summary(summary, now)
-    except http_error as err:
-      if err.status in (401, 403):
-        continue
-    except Exception:
-      pass
-
-    if groups:
-      fetched_ms = int(now * 1000)
-      record = {
-        "available": True,
-        "stale": False,
-        "fetchedAtMs": fetched_ms,
-        "groups": groups,
-      }
-      try:
-        _write_cache(entry, record)
-      except OSError:
-        pass
-      return record
-
-  for entry in ordered:
-    cached = expire_cached_record(_read_cache(entry), now)
-    if cached and cached.get("available"):
-      cached["stale"] = True
-      return cached
-
+  summary = agy_safe.quota_summary()
+  groups = parse_quota_summary(summary, now) if summary else []
+  if groups:
+    return {"available": True, "stale": False, "fetchedAtMs": int(now * 1000), "groups": groups}
   return {"available": False}
 
 
