@@ -161,10 +161,32 @@ function specialWorkspaceShortcuts(bindings) {
     return shortcuts;
 }
 
+function orderedMonitors(monitors) {
+    var ordered = [];
+    for (var i = 0; i < monitors.length; i++) {
+        ordered.push({ monitor: monitors[i], index: i });
+    }
+    ordered.sort(function(a, b) {
+        var ax = a.monitor.x, bx = b.monitor.x;
+        var aHasX = typeof ax === "number" && isFinite(ax);
+        var bHasX = typeof bx === "number" && isFinite(bx);
+        if (aHasX !== bHasX) return aHasX ? -1 : 1;
+        if (!aHasX) return a.index - b.index;
+        if (aHasX && ax !== bx) return ax - bx;
+        var ay = a.monitor.y, by = b.monitor.y;
+        var aHasY = typeof ay === "number" && isFinite(ay);
+        var bHasY = typeof by === "number" && isFinite(by);
+        if (aHasY !== bHasY) return aHasY ? -1 : 1;
+        if (aHasY && ay !== by) return ay - by;
+        return a.index - b.index;
+    });
+    return ordered.map(function(entry) { return entry.monitor; });
+}
+
 function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
     var procs = terminalProcs || {};
     var shortcuts = specialShortcuts || {};
-    var monitors = Hyprland.monitors ? Hyprland.monitors.values : [];
+    var monitors = orderedMonitors(Hyprland.monitors ? Hyprland.monitors.values : []);
     var workspaces = Hyprland.workspaces ? Hyprland.workspaces.values : [];
     var clients = Hyprland.toplevels ? Hyprland.toplevels.values : [];
     var result = [];

@@ -42,7 +42,18 @@ const hyprland = {
 const grouped = model.buildWorkspaceData(hyprland, {}, shortcuts);
 hyprland.workspaces.values = workspaces.filter(ws => !ws.name.startsWith("special:"));
 const ordinary = model.buildWorkspaceData(hyprland, {}, shortcuts);
-console.log(JSON.stringify({grouped, ordinary, shortcuts}));
+const displays = [
+    {name: "Right", x: 1920, y: 0},
+    {name: "BelowLeft", x: -1920, y: 1080},
+    {name: "AboveLeft", x: -1920, y: -1080},
+    {name: "Left", x: 0, y: 0},
+    {name: "Unknown1"},
+    {name: "Unknown2"}
+];
+const positioned = model.buildWorkspaceData(
+    {monitors: {values: displays}, workspaces: {values: []}, toplevels: {values: []}}, {}, {}
+);
+console.log(JSON.stringify({grouped, ordinary, shortcuts, positioned, original: displays.map(m => m.name)}));
 """
         result = subprocess.run(
             ["node", "-e", script, str(MODEL)], check=True, capture_output=True, text=True
@@ -67,6 +78,16 @@ console.log(JSON.stringify({grouped, ordinary, shortcuts}));
         self.assertEqual(shortcuts["special:qconsole"], "Super+~")
         self.assertEqual(shortcuts["special:custom"], "")
         self.assertEqual(self.data["grouped"][0]["workspaces"][-1]["shortcut"], "Super+1")
+
+    def test_monitor_columns_follow_positions_without_changing_original_order(self):
+        self.assertEqual(
+            [monitor["name"] for monitor in self.data["positioned"]],
+            ["AboveLeft", "BelowLeft", "Left", "Right", "Unknown1", "Unknown2"],
+        )
+        self.assertEqual(
+            self.data["original"],
+            ["Right", "BelowLeft", "AboveLeft", "Left", "Unknown1", "Unknown2"],
+        )
 
 
 if __name__ == "__main__":
