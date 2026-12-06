@@ -3,8 +3,8 @@
 Public source contains no account stores, passwords, API keys, saved networks, personal locations, histories, caches, or desktop screenshots. Runtime data and private backups stay outside this repository.
 
 - Home clock: UTC. Set `HOME_ZONE` in your installed `kiat.clock/clock.py` for your own home timezone.
-- Afterglow: weather and Wi-Fi positioning start **off**. Opt in through `~/.config/omarchy/ambient/settings.json`. Weather/location features contact Omarchy GeoIP and Open-Meteo; Wi-Fi positioning additionally sends nearby access-point identifiers to BeaconDB when enabled.
-- The clock's explicit Detect action uses Omarchy GeoIP. The weather widget uses its normal Omarchy/Open-Meteo location behavior. These features can disclose the destination machine's location when used.
+- Afterglow: weather and Wi-Fi positioning start **off**. Opt in through `~/.config/omarchy/ambient/settings.json`. Weather contacts Omarchy GeoIP and Open-Meteo. The clock and Afterglow share location detection and a local location cache. With Wi-Fi positioning off, they use IP location only. With it on, they also check nearby Wi-Fi and may send access-point identifiers to BeaconDB.
+- The clock detects location on startup and when clicked. The weather widget uses its normal Omarchy/Open-Meteo location behavior. These features can disclose the destination machine's location when used.
 - No blanket export of `~/.config`, `~/.codex`, or `~/.claude`; no system-wide files are overwritten.
 
 

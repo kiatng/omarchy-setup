@@ -5,7 +5,7 @@ Use the matching section only. Commands assume installation; source paths link i
 ## Afterglow
 
 - **Use:** the idle screensaver displays the animation, clock, and optional weather. `omarchy-ambient-status` reports its status.
-- **Configure:** `~/.config/omarchy/ambient/settings.json`; home timezone/name default to UTC, weather and Wi-Fi positioning default off. Existing settings survive reinstall.
+- **Configure:** `~/.config/omarchy/ambient/settings.json`; home timezone/name default to UTC, weather and Wi-Fi positioning default off. The clock and screensaver share location detection. With Wi-Fi positioning off, both use IP location only. Existing settings survive reinstall.
 - **Source:** [apps/afterglow](../apps/afterglow). Formerly Colombo; this bundle is the screensaver, not a complete system color theme.
 
 ## Vigil
@@ -18,7 +18,7 @@ Use the matching section only. Commands assume installation; source paths link i
 
 ## Local and Home Clock
 
-- **Use:** read local/home time in the bar; open the calendar popup. The explicit Detect action uses Omarchy GeoIP.
+- **Use:** read local/home time in the bar; open the calendar popup. Location detection uses the same settings as Afterglow.
 - **Configure:** `HOME_ZONE` in installed `~/.config/omarchy/plugins/kiat.clock/clock.py`; portable default UTC. Keep personal changes local or in a private backup.
 - **Source:** [kiat.clock](../config/omarchy/plugins/kiat.clock).
 

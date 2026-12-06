@@ -165,10 +165,16 @@ def _write_cache(path, value):
             temporary.unlink(missing_ok=True)
 
 
-def read_cached(cache_path=None):
+def _matches(snapshot, current):
+    return current is None or (snapshot["city"], snapshot["country"], snapshot["zone"]) == (
+        current["name"], current["country"], current["timezone"])
+
+
+def read_cached(cache_path=None, current=None):
     """Read a validated stale snapshot without network access, or return None."""
     try:
-        return _read_cache(Path(cache_path) if cache_path is not None else CACHE_PATH)
+        snapshot = _read_cache(Path(cache_path) if cache_path is not None else CACHE_PATH)
+        return snapshot if _matches(snapshot, current) else None
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return None
 
@@ -181,8 +187,8 @@ UNAVAILABLE = {"city": "", "country": "", "country_name": "", "zone": None, "cur
 def fetch_snapshot(cache_path=None, locate=None):
     """Return a complete fresh snapshot, stale cached snapshot, or unavailable.
 
-    Each call re-detects location. Failure at either step retains the whole
-    previous snapshot, never a new city's name attached to old conditions.
+    Each call re-detects location. Cached conditions are used only when they
+    match the current location.
     cache_path overrides all cache reads/writes (useful for isolated tests).
     """
     path = Path(cache_path) if cache_path is not None else CACHE_PATH
@@ -202,15 +208,17 @@ def fetch_snapshot(cache_path=None, locate=None):
         snapshot = _snapshot(geo, data, fetched_at)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, subprocess.SubprocessError):
         try:
-            return _read_cache(path)
+            cached = _read_cache(path)
+            current = geo or (location.read_current() if cache_path is None else None)
+            if _matches(cached, current):
+                return cached
         except (OSError, ValueError, KeyError, TypeError, IndexError):
-            if geo is None:
-                return dict(UNAVAILABLE)
-            # Nothing saved, but radio evidence can still place us: show the
-            # city and its clock, with no weather attached.
-            return dict(UNAVAILABLE, city=geo["name"], country=geo["country"],
-                        country_name=location.country_name(geo["country"]), zone=geo["timezone"],
-                        location_source=geo["source"], location_note=geo["note"])
+            pass
+        if geo is None:
+            return dict(UNAVAILABLE)
+        return dict(UNAVAILABLE, city=geo["name"], country=geo["country"],
+                    country_name=location.country_name(geo["country"]), zone=geo["timezone"],
+                    location_source=geo["source"], location_note=geo["note"])
     try:
         _write_cache(path, {"version": CACHE_VERSION, "geo": geo, "weather": data, "fetched_at": fetched_at})
     except (OSError, ValueError):

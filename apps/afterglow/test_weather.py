@@ -62,15 +62,15 @@ class WeatherTests(unittest.TestCase):
         result = self.fresh(dict(GEO, timezone=None, source="wifi-position"))
         self.assertEqual(result["zone"], "Europe/Paris")
 
-    def test_new_location_weather_failure_keeps_old_city_and_conditions(self):
-        old = self.fresh()
+    def test_new_location_weather_failure_does_not_show_old_city_and_conditions(self):
+        self.fresh()
         elsewhere = dict(GEO, name="Elsewhere", latitude=40, longitude=-74, timezone="America/New_York", country="US")
         with patch.object(weather, "_json_request", side_effect=subprocess.TimeoutExpired("curl", 10)):
             result = weather.fetch_snapshot(self.cache, locate=lambda: elsewhere)
-        self.assertEqual(result["city"], old["city"])
-        self.assertEqual(result["zone"], old["zone"])
-        self.assertEqual(result["current"], old["current"])
+        self.assertEqual((result["city"], result["zone"]), ("Elsewhere", "America/New_York"))
+        self.assertIsNone(result["current"])
         self.assertTrue(result["stale"])
+        self.assertIsNone(weather.read_cached(self.cache, current=elsewhere))
 
     def test_invalid_or_missing_location_never_fetches_weather(self):
         bad = [dict(GEO, **change) for change in (
@@ -93,7 +93,8 @@ class WeatherTests(unittest.TestCase):
         broken = copy.deepcopy(DATA)
         broken["current"]["temperature_2m"] = "<script>"
         result = self.fresh(dict(GEO, name="New City"), broken)
-        self.assertEqual(result["city"], "Test City")
+        self.assertEqual(result["city"], "New City")
+        self.assertIsNone(result["current"])
         self.assertTrue(result["stale"])
 
     def test_missing_extras_do_not_discard_core_weather(self):

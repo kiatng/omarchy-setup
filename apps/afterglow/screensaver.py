@@ -178,7 +178,7 @@ def settings():
 # ------------------------------------------------------------------ workers
 def weather_worker(config):
     global SNAPSHOT
-    locate = lambda: location.resolve(wifi_positioning=config['wifi_positioning'])
+    locate = lambda: location.resolve_and_save(wifi_positioning=config['wifi_positioning'])
     while not STOP.is_set():
         fresh = weather.fetch_snapshot(locate=locate)
         log('weather', city=fresh.get('city'), source=fresh.get('location_source'),
@@ -834,14 +834,14 @@ def main():
     config = settings()
     if args.render:
         columns, rows = (int(part) for part in args.render.lower().split('x'))
-        print('\n'.join(compose(columns, rows, weather.read_cached() if config['weather_enabled'] else None, config).rows()))
+        print('\n'.join(compose(columns, rows, weather.read_cached(current=location.read_current()) if config['weather_enabled'] else None, config).rows()))
         return 0
     trim_journal()
     if session_locked():
         log('skipped', reason='session is locked')
         return 0
     if config['weather_enabled']:
-        SNAPSHOT = weather.read_cached()
+        SNAPSHOT = weather.read_cached(current=location.read_current())
         if SNAPSHOT:
             SNAPSHOT['pending'] = True
         threading.Thread(target=weather_worker, args=(config,), daemon=True).start()

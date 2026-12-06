@@ -1,4 +1,5 @@
 import json
+import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
@@ -47,10 +48,10 @@ class LocationTests(unittest.TestCase):
             {"name": "<b>Bad</b>", "zone": "../etc/passwd", "lat": 1, "lon": 1}]}]}}}))
 
     def resolve(self, ip, seen, **options):
-        effect = [ip] if isinstance(ip, dict) else OSError("offline")
+        effect = [ip, OSError("positioning unavailable")] if isinstance(ip, dict) else OSError("offline")
         with patch.object(location, "json_request", side_effect=effect) as request:
             result = location.resolve(places_path=self.places, config_path=self.config, evidence=seen,
-                                      wifi_positioning=options.get("wifi_positioning", False))
+                                      wifi_positioning=options.get("wifi_positioning", True))
         self.requests = request.call_count
         return result
 
@@ -113,12 +114,49 @@ class LocationTests(unittest.TestCase):
             result = location.resolve(places_path=self.places, config_path=self.config, evidence=evidence("FR"))
         self.assertEqual((result["name"], result["source"], result["latitude"]), ("Paris", "wifi-position", 48.85))
 
+    def test_wifi_fix_without_known_city_uses_a_single_country_timezone(self):
+        fix = {"location": {"lat": 48.85, "lng": 2.35}, "accuracy": 80}
+        with patch.object(location, "json_request", side_effect=[LONDON, fix]), \
+             patch.object(location, "elsewhen_cities", return_value=[]), \
+             patch.object(location, "_zone_rows", return_value=[("FR", "Europe/Paris", 48.85, 2.35)]):
+            result = location.resolve(places_path=self.places, config_path=self.config, evidence=evidence("FR"))
+        self.assertEqual((result["source"], result["timezone"]), ("wifi-position", "Europe/Paris"))
+
     def test_wifi_positioning_can_be_disabled_and_needs_two_landmarks(self):
-        self.resolve(LONDON, evidence("FR"), wifi_positioning=False)
+        result = self.resolve(LONDON, evidence("FR"), wifi_positioning=False)
+        self.assertEqual((result["name"], result["source"]), ("London", "ip"))
         self.assertEqual(self.requests, 1)
         with patch.object(location, "json_request") as request:
             self.assertIsNone(location.wifi_position(evidence("FR", bssids=("00:00:5e:00:53:01",))))
         request.assert_not_called()
+
+    def test_ip_mode_does_not_read_wifi_evidence(self):
+        with patch.object(location, "json_request", return_value=LONDON), \
+             patch.object(location, "wifi_evidence", side_effect=AssertionError("Wi-Fi must not be read")):
+            result = location.resolve(wifi_positioning=False)
+        self.assertEqual((result["name"], result["source"]), ("London", "ip"))
+
+    def test_shared_location_is_only_replaced_by_a_valid_fix(self):
+        current = Path(self.directory.name) / "current.json"
+        with patch.object(location, "CURRENT_PATH", current), patch.object(location, "resolve", return_value=PARIS):
+            location.resolve_and_save(False)
+            self.assertEqual(location.read_current(), PARIS)
+            with patch.object(location, "resolve", return_value=None):
+                self.assertIsNone(location.resolve_and_save(False))
+            self.assertEqual(location.read_current(), PARIS)
+            self.assertEqual(current.stat().st_mode & 0o777, 0o600)
+
+    def test_clock_reads_the_location_saved_for_afterglow(self):
+        clock_path = Path(__file__).resolve().parents[2] / "config/omarchy/plugins/kiat.clock/clock.py"
+        spec = importlib.util.spec_from_file_location("shared_clock_test", clock_path)
+        clock = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(clock)
+        current = Path(self.directory.name) / "current.json"
+        with patch.object(location, "CURRENT_PATH", current), patch.object(location, "resolve", return_value=PARIS):
+            location.resolve_and_save(False)
+            self.assertEqual(clock.read_location(), ("Europe/Paris", "Paris"))
+            with patch.object(location, "wifi_positioning_enabled", return_value=False):
+                self.assertEqual(clock.detect_zone(), ("Europe/Paris", "Paris"))
 
     def test_corrupt_places_file_is_ignored(self):
         for raw in ("garbage", json.dumps({"places": [{"name": "X"}, 7]}), "x" * (location.MAX_BYTES + 1)):

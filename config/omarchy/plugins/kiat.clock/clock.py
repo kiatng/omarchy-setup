@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the clock; explicitly requested detection uses Omarchy's GeoIP service."""
+"""Read the clock and share location detection with Afterglow."""
 import json
 import os
 from pathlib import Path
@@ -8,6 +8,9 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "omarchy/ambient"))
+import location
 
 HOME_ZONE = "UTC"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "omarchy/clock-timezone.json"
@@ -30,6 +33,9 @@ def city_label(value):
 
 
 def read_location():
+    current = location.read_current()
+    if current and current["timezone"]:
+        return valid_zone(current["timezone"]), city_label(current["name"])
     try:
         data = json.loads(CACHE.read_text())
         return valid_zone(data["timezone"]), city_label(data.get("city"))
@@ -38,21 +44,10 @@ def read_location():
 
 
 def detect_zone():
-    result = subprocess.run(
-        ["curl", "-fsS", "--connect-timeout", "3", "--max-time", "6",
-         "--max-filesize", "16384", "https://geo.omarchy.org/"],
-        capture_output=True, timeout=8, check=True,
-    )
-    if len(result.stdout) > 16384:
-        raise ValueError("Location response too large")
-    data = json.loads(result.stdout)
-    zone = valid_zone(data["timezone"])
-    city = city_label(data.get("name"))
-    CACHE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = CACHE.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"timezone": zone, "city": city}) + "\n")
-    temporary.replace(CACHE)
-    return zone, city
+    current = location.resolve_and_save(location.wifi_positioning_enabled())
+    if current is None:
+        raise ValueError("Location unavailable")
+    return valid_zone(current["timezone"]), city_label(current["name"])
 
 
 def clock_state(zone, now=None, city="Local"):

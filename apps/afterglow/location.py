@@ -43,6 +43,8 @@ def _state_dir():
 
 
 PLACES_PATH = _state_dir() / "ambient-places.json"
+CURRENT_PATH = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "omarchy/ambient-location.json"
+SETTINGS_PATH = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "omarchy/ambient/settings.json"
 
 
 # ---------------------------------------------------------------- validation
@@ -342,6 +344,12 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
     Returns None only when no source can say anything (for example offline at
     an unfamiliar spot with no country beacons).
     """
+    if not wifi_positioning:
+        try:
+            return _tag(place(json_request(GEO_URL)), "ip", "network location")
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            return None
+
     evidence = wifi_evidence() if evidence is None else evidence
     try:
         ip = place(json_request(GEO_URL))
@@ -372,9 +380,12 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
             nearest = min(known, key=lambda c: distance_km(c, fix), default=None)
             country = beacons or (nearest["country"] if nearest else None)
             if country:
-                name = nearest["name"] if nearest else (principal_city(country) or {}).get("name", country_name(country))
-                located = place({"name": name, "country": country, "timezone": nearest["timezone"] if nearest else None, **fix})
-                return _tag(located, "wifi-position", "Wi-Fi positioning · " + why, ip)
+                zones = {zone_name for code, zone_name, _, _ in _zone_rows() if code == country}
+                timezone = nearest["timezone"] if nearest else (next(iter(zones)) if len(zones) == 1 else None)
+                if timezone:
+                    name = nearest["name"] if nearest else (principal_city(country) or {}).get("name", country_name(country))
+                    located = place({"name": name, "country": country, "timezone": timezone, **fix})
+                    return _tag(located, "wifi-position", "Wi-Fi positioning · " + why, ip)
 
     if beacons:
         if candidates:
@@ -389,6 +400,51 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
     if ip:
         return _tag(ip, "ip-unverified", why, ip)
     return None
+
+
+def wifi_positioning_enabled():
+    try:
+        with SETTINGS_PATH.open("rb") as handle:
+            raw = handle.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("Oversized settings")
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid settings")
+        return data.get("wifi_positioning") is True
+    except FileNotFoundError:
+        return False
+
+
+def read_current():
+    try:
+        with CURRENT_PATH.open("rb") as handle:
+            raw = handle.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("Oversized location")
+        return place(json.loads(raw))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def resolve_and_save(wifi_positioning):
+    current = resolve(wifi_positioning=wifi_positioning)
+    if current is None:
+        return None
+    saved = place(current)
+    if saved["timezone"] is None:
+        raise ValueError("Location has no timezone")
+    CURRENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=CURRENT_PATH.parent, prefix=".ambient-location-", delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(saved, handle, ensure_ascii=True, allow_nan=False)
+        temporary.replace(CURRENT_PATH)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return current
 
 
 if __name__ == "__main__":
