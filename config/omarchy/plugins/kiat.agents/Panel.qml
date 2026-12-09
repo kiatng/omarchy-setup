@@ -2109,6 +2109,15 @@ Panel {
     color: root.urgent
     font.family: root.fontFamily
     font.pixelSize: Style.font.title
+    opacity: 1.0
+
+    SequentialAnimation on opacity {
+      running: noteMark.visible && root.opened
+      loops: Animation.Infinite
+      onRunningChanged: if (!running) noteMark.opacity = 1.0
+      NumberAnimation { from: 1.0; to: 0.2; duration: 600; easing.type: Easing.InOutSine }
+      NumberAnimation { from: 0.2; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+    }
 
     HoverHandler { id: noteHover }
 
