@@ -2106,9 +2106,9 @@ Panel {
     visible: message !== ""
     text: "󰋽"
     textFormat: Text.PlainText
-    color: root.dim
+    color: root.urgent
     font.family: root.fontFamily
-    font.pixelSize: Style.font.caption
+    font.pixelSize: Style.font.heading
 
     HoverHandler { id: noteHover }
 
@@ -2279,6 +2279,7 @@ Panel {
         return 7
       }
       alarming: compact.alarming
+      stale: compact.stale
       refFraction: compact.refFraction
     }
 
@@ -2354,6 +2355,7 @@ Panel {
     id: tank
     property real value: -1
     property bool alarming: false
+    property bool stale: false
     property int segments: 7
     // The share of the window still to run: the needle sits where today is,
     // so the fill is ahead of it when the pace is fine and behind it when the
@@ -2422,11 +2424,21 @@ Panel {
     }
 
     Row {
+      id: tankRow
       y: needle.height
       width: parent.width
       height: tank.thickness
       spacing: tank.gap
       layoutDirection: Qt.LeftToRight
+      opacity: 1.0
+
+      SequentialAnimation on opacity {
+        running: tank.stale && tank.visible && root.opened
+        loops: Animation.Infinite
+        onRunningChanged: if (!running) tankRow.opacity = 1.0
+        NumberAnimation { from: 1.0; to: 0.2; duration: 600; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 0.2; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+      }
 
       Repeater {
         model: tank.segments
@@ -2438,16 +2450,18 @@ Panel {
 
           // Hollow, grey-edged: an unfilled segment reads as empty, the way
           // an unfilled tank does, rather than as a solid block of colour.
+          // When stale, an amber border flashes to show the usage is unknown.
           Rectangle {
             anchors.fill: parent
             color: "transparent"
             border.width: Math.max(1, Math.round(tank.thickness * 0.15))
-            border.color: root.dim
+            border.color: tank.stale ? tank.warnColor : root.dim
           }
 
           // Each cell takes its share of the pour, so a level between two
           // cells reads as a half-full day rather than a rounded step.
           Rectangle {
+            visible: !tank.stale
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             height: parent.height
