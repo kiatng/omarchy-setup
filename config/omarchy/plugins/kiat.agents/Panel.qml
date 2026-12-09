@@ -2108,7 +2108,7 @@ Panel {
     textFormat: Text.PlainText
     color: root.urgent
     font.family: root.fontFamily
-    font.pixelSize: Style.font.heading
+    font.pixelSize: Style.font.body
 
     HoverHandler { id: noteHover }
 
