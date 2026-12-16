@@ -190,7 +190,7 @@ function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
     var workspaces = Hyprland.workspaces ? Hyprland.workspaces.values : [];
     var clients = Hyprland.toplevels ? Hyprland.toplevels.values : [];
     var result = [];
-    var specialWorkspaces = [];
+    var sharedWorkspaces = [];
 
     for (var m = 0; m < monitors.length; m++) {
         var monitor = monitors[m];
@@ -253,6 +253,7 @@ function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
             var shortcutKey = slot === 10 ? "0" : String(slot);
 
             var isSpecial = String(ws.name || "").indexOf("special:") === 0;
+            var isShared = isSpecial || (ws.id < 0 && String(ws.name || "") !== "");
             var workspaceData = {
                 id: ws.id,
                 name: ws.name,
@@ -263,15 +264,15 @@ function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
                 hasWindows: windows.length > 0 || (ws.toplevels && ws.toplevels.values && ws.toplevels.values.length > 0),
                 isActive: !!(monitor.activeWorkspace && ws.id === monitor.activeWorkspace.id)
             };
-            if (isSpecial) specialWorkspaces.push(workspaceData);
+            if (isShared) sharedWorkspaces.push(workspaceData);
             else monitorData.workspaces.push(workspaceData);
         }
 
         result.push(monitorData);
     }
 
-    if (specialWorkspaces.length) {
-        result.push({ name: "", description: "Special workspaces", workspaces: specialWorkspaces, isSpecial: true });
+    if (sharedWorkspaces.length) {
+        result.push({ name: "", description: "Shared workspaces", workspaces: sharedWorkspaces, isSpecial: true });
     }
     return result;
 }

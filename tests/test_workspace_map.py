@@ -61,15 +61,20 @@ console.log(JSON.stringify({grouped, ordinary, shortcuts, positioned, original: 
         cls.data = json.loads(result.stdout)
 
     def test_special_workspaces_have_their_own_column(self):
-        first, second, special = self.data["grouped"]
-        self.assertEqual([ws["name"] for ws in first["workspaces"]], ["Named workspace", "1"])
+        first, second, shared = self.data["grouped"]
+        self.assertEqual([ws["name"] for ws in first["workspaces"]], ["1"])
         self.assertEqual([ws["name"] for ws in second["workspaces"]], ["21"])
-        self.assertTrue(special["isSpecial"])
+        self.assertTrue(shared["isSpecial"])
         self.assertEqual(
-            {ws["name"]: ws["monitorName"] for ws in special["workspaces"]},
-            {"special:scratchpad": "A", "special:qconsole": "B", "special:custom": "B"},
+            {ws["name"]: ws["monitorName"] for ws in shared["workspaces"]},
+            {
+                "Named workspace": "A",
+                "special:scratchpad": "A",
+                "special:qconsole": "B",
+                "special:custom": "B",
+            },
         )
-        self.assertEqual(len(self.data["ordinary"]), 2)
+        self.assertEqual(len(self.data["ordinary"]), 3)
 
     def test_shortcuts_follow_actual_bindings(self):
         special = self.data["grouped"][-1]["workspaces"]
