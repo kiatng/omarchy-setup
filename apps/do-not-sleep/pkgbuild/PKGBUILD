@@ -1,0 +1,19 @@
+pkgname=do-not-sleep
+pkgver=0.1.0
+pkgrel=3
+pkgdesc='Keep local work running with adaptive battery protection'
+arch=('x86_64' 'aarch64')
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'libnotify' 'systemd')
+makedepends=('gcc' 'make')
+source=()
+sha256sums=()
+build() { cd "$startdir/.."; ./bin/build; }
+package() {
+ cd "$startdir/.."
+ install -Dm755 build/do-not-sleep "$pkgdir/usr/bin/do-not-sleep"
+ install -Dm644 LICENSE "$pkgdir/usr/share/licenses/do-not-sleep/LICENSE"
+ install -Dm644 pkgbuild/do-not-sleep.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/do-not-sleep.svg"
+ install -Dm644 pkgbuild/do-not-sleep.desktop "$pkgdir/usr/share/applications/do-not-sleep.desktop"
+ install -Dm644 integration/do-not-sleep.service "$pkgdir/usr/lib/systemd/user/do-not-sleep.service"
+}

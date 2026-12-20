@@ -1,11 +1,11 @@
 [Unit]
-Description=Vigil adaptive keep-working service
+Description=Do Not Sleep adaptive keep-working service
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/vigil daemon
+ExecStart=/usr/bin/do-not-sleep daemon
 Restart=on-failure
 RestartSec=2
 Environment=QT_QPA_PLATFORM=offscreen

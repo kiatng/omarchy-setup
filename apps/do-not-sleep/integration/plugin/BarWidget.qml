@@ -5,7 +5,7 @@ import qs.Commons as Commons
 import qs.Ui
 BarWidget {
  id: root
- moduleName: "kiat.vigil"
+ moduleName: "kiat.do-not-sleep"
  implicitWidth: button.implicitWidth
  implicitHeight: button.implicitHeight
  property var state: ({})
@@ -15,7 +15,7 @@ BarWidget {
  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
  FileView {
   id: statusFile
-  path: Quickshell.env("XDG_RUNTIME_DIR") + "/vigil/status.json"
+  path: Quickshell.env("XDG_RUNTIME_DIR") + "/do-not-sleep/status.json"
   watchChanges: true; printErrors: false
   onFileChanged: reload()
   onLoaded: { try { root.state=JSON.parse(text()); root.loaded=true } catch(e) {root.loaded=false} }
@@ -30,8 +30,8 @@ BarWidget {
   tooltipText: !root.available ? strings.t("unavailable") : root.state.error ? strings.t("error") : root.state.state === "sleep-pending" ? strings.t("pending") : root.state.inhibited ? strings.t("active") : root.state.allow_tasks ? strings.t("ready") : strings.t("off")
   onPressed: function(b) {
    if (!root.bar) return
-   if (b === Qt.LeftButton) root.bar.run("vigil toggle")
-   else if (b === Qt.RightButton) root.bar.run("vigil open")
+   if (b === Qt.LeftButton) root.bar.run("do-not-sleep toggle")
+   else if (b === Qt.RightButton) root.bar.run("do-not-sleep open")
   }
  }
 }

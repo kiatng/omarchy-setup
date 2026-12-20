@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Vigil
-Name[da]=Vigil
+Name=Do Not Sleep
+Name[da]=Do Not Sleep
 Comment=Keep local work running with battery protection
 Comment[da]=Hold lokale opgaver i gang med batteribeskyttelse
-Exec=vigil open
-Icon=vigil
+Exec=do-not-sleep open
+Icon=do-not-sleep
 Terminal=false
 Categories=Utility;
-StartupWMClass=vigil
+StartupWMClass=do-not-sleep

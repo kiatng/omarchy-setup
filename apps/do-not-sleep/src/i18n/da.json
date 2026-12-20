@@ -28,8 +28,8 @@
   "Keyboard shortcuts": "Tastaturgenveje",
   "Space — Toggle keep working\n? — Show shortcuts\nQ — Close window (holds continue)": "Space — Slå fortsat arbejde til/fra\n? — Vis genveje\nQ — Luk vinduet (arbejdet fortsætter)",
   "Put the computer to sleep?": "Sæt computeren i dvale?",
-  "All Vigil holds will be released.": "Alle Vigils anmodninger om at holde vågen frigives.",
-  "Sleep failed. Open Vigil for details.": "Dvale mislykkedes. Åbn Vigil for detaljer.",
-  "Sleep in 60 seconds. Connect power or open Vigil to cancel.": "Dvale om 60 sekunder. Tilslut strøm, eller åbn Vigil for at annullere.",
+  "All Do Not Sleep holds will be released.": "Alle Do Not Sleep-anmodninger om at holde vågen frigives.",
+  "Sleep failed. Open Do Not Sleep for details.": "Dvale mislykkedes. Åbn Do Not Sleep for detaljer.",
+  "Sleep in 60 seconds. Connect power or open Do Not Sleep to cancel.": "Dvale om 60 sekunder. Tilslut strøm, eller åbn Do Not Sleep for at annullere.",
   "Battery is low. Work continues until the reserve.": "Batteriet er lavt. Arbejdet fortsætter indtil reserven."
 }

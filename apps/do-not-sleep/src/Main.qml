@@ -5,7 +5,7 @@ import QtQuick.Layouts
 ApplicationWindow {
  id: win
  width: 640; height: 690; minimumWidth: 520; minimumHeight: 620
- visible: true; title: "Vigil"; color: "#101214"
+ visible: true; title: "Do Not Sleep"; color: "#101214"
  Material.theme: Material.Dark
  Material.accent: theme.accent
  Material.roundedScale: theme.radius
@@ -90,7 +90,7 @@ ApplicationWindow {
   Label { text: qsTr("Space — Toggle keep working\n? — Show shortcuts\nQ — Close window (holds continue)"); textFormat: Text.PlainText }
  }
  Dialog { id: confirmSleep; width: Math.min(440, win.width - 40); title: qsTr("Put the computer to sleep?"); anchors.centerIn: parent; modal: true; standardButtons: Dialog.Ok | Dialog.Cancel
-  Label { text: qsTr("All Vigil holds will be released."); textFormat: Text.PlainText }
+  Label { text: qsTr("All Do Not Sleep holds will be released."); textFormat: Text.PlainText }
   onAccepted: backend.action("sleep")
  }
 }

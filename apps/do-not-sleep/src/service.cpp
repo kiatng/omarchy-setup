@@ -27,7 +27,7 @@ static bool save(const QString &p, const QByteArray &v) {
 }
 QString socketPath() {
   return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) +
-         "/vigil/control";
+         "/do-not-sleep/control";
 }
 QString processStart(qint64 pid) {
   const auto s = read(QString("/proc/%1/stat").arg(pid));
@@ -39,7 +39,7 @@ QJsonObject callService(const QJsonObject &r) {
   s.connectToServer(socketPath());
   if (!s.waitForConnected(1500))
     return {{"ok", false},
-            {"error", "Vigil service is unavailable. Start vigil.service."}};
+            {"error", "Do Not Sleep service is unavailable. Start do-not-sleep.service."}};
   s.write(QJsonDocument(r).toJson(QJsonDocument::Compact) + '\n');
   s.flush();
   QByteArray data;
@@ -52,7 +52,7 @@ QJsonObject callService(const QJsonObject &r) {
   auto o = QJsonDocument::fromJson(data).object();
   return o.isEmpty()
              ? QJsonObject{{"ok", false},
-                           {"error", "Vigil did not return a valid response."}}
+                           {"error", "Do Not Sleep did not return a valid response."}}
              : o;
 }
 Service::Service(QObject *p) : QObject(p) {
@@ -151,7 +151,7 @@ bool Service::acquire() {
                        "org.freedesktop.login1.Manager",
                        QDBusConnection::systemBus());
   QDBusReply<QDBusUnixFileDescriptor> r =
-      login.call("Inhibit", "sleep:handle-lid-switch", "Vigil",
+      login.call("Inhibit", "sleep:handle-lid-switch", "Do Not Sleep",
                  "Local work is running", "block");
   if (!r.isValid()) {
     error = r.error().message();
@@ -163,7 +163,7 @@ bool Service::acquire() {
 }
 void Service::setMarker(bool on) {
   QDir().mkpath(QFileInfo(markerPath).absolutePath());
-  bool ok = on ? save(markerPath, "vigil\n")
+  bool ok = on ? save(markerPath, "do-not-sleep\n")
                : (!QFile::exists(markerPath) || QFile::remove(markerPath));
   if (ok) {
     marker = on;
@@ -172,7 +172,7 @@ void Service::setMarker(bool on) {
     error = "Cannot synchronize Omarchy's idle switch.";
 }
 void Service::notify(const QString &message) {
-  QProcess::startDetached("notify-send", {"-a", "Vigil", "Vigil", message});
+  QProcess::startDetached("notify-send", {"-a", "Do Not Sleep", "Do Not Sleep", message});
 }
 QJsonObject Service::status() const {
   QJsonArray ts;
@@ -237,7 +237,7 @@ void Service::suspend() {
     error = r.errorMessage();
     state = "error";
     reason = "suspend-failed";
-    notify(tr("Sleep failed. Open Vigil for details."));
+    notify(tr("Sleep failed. Open Do Not Sleep for details."));
   }
   publish();
 }
@@ -284,7 +284,7 @@ void Service::tick() {
     error = "Battery reading unavailable; sleep protection is not active.";
   if (d.pending && !deadline) {
     deadline = clock.elapsed() + 60000;
-    notify(tr("Sleep in 60 seconds. Connect power or open Vigil to cancel."));
+    notify(tr("Sleep in 60 seconds. Connect power or open Do Not Sleep to cancel."));
   }
   if (state == "battery-warning" && old != state)
     notify(tr("Battery is low. Work continues until the reserve."));
@@ -341,7 +341,7 @@ QJsonObject Service::request(const QJsonObject &r) {
                   "starting a task.");
     if (!allowed)
       return fail("Task requests are disabled. The user must enable Allow task "
-                  "requests in Vigil.");
+                  "requests in Do Not Sleep.");
     QString name = r.value("name").toString().trimmed();
     if (name.isEmpty() || name.size() > 120 || tasks.size() >= 128)
       return fail("Provide a name up to 120 characters; at most 128 tasks are "
@@ -385,7 +385,7 @@ QJsonObject Service::request(const QJsonObject &r) {
     }
     deadline = 0;
   } else
-    return fail("Unknown command. Use vigil --help.");
+    return fail("Unknown command. Use do-not-sleep --help.");
   setMarker(manual || !tasks.isEmpty());
   tick();
   auto response = status();

@@ -38,9 +38,9 @@ int main(int argc, char **argv) {
     qputenv("QT_QPA_PLATFORMTHEME", "");
   }
   QGuiApplication app(argc, argv);
-  app.setApplicationName("vigil");
+  app.setApplicationName("do-not-sleep");
   app.setApplicationVersion("0.1.0");
-  app.setDesktopFileName("vigil");
+  app.setDesktopFileName("do-not-sleep");
   auto args = app.arguments().mid(2);
   if (cmd == "daemon") {
     Service service;
@@ -50,22 +50,22 @@ int main(int argc, char **argv) {
   }
   if (cmd == "--help" || cmd == "help") {
     QTextStream(stdout)
-        << "Vigil: one shared keep-working switch.\n"
-           "vigil open                          Settings and task status\n"
-           "vigil status --json                 Inspect state and reason\n"
-           "vigil on|off|auto|toggle --json      Manual hold, block tasks, "
+        << "Do Not Sleep: one shared keep-working switch.\n"
+           "do-not-sleep open                          Settings and task status\n"
+           "do-not-sleep status --json                 Inspect state and reason\n"
+           "do-not-sleep on|off|auto|toggle --json      Manual hold, block tasks, "
            "allow tasks, toggle\n"
-           "vigil reserve <5..50> --json         Battery reserve (default "
+           "do-not-sleep reserve <5..50> --json         Battery reserve (default "
            "15%)\n"
-           "vigil run --name <label> -- <command> [args...]\n"
-           "vigil task begin --name <label> --json   Register a 15-minute "
+           "do-not-sleep run --name <label> -- <command> [args...]\n"
+           "do-not-sleep task begin --name <label> --json   Register a 15-minute "
            "lease\n"
-           "vigil task renew|finish <token> --json   Renew every 5 minutes or "
+           "do-not-sleep task renew|finish <token> --json   Renew every 5 minutes or "
            "release\n"
-           "vigil sleep --json                  Explicit user-requested sleep\n"
-           "vigil cancel --json                 Cancel pending task-completion "
+           "do-not-sleep sleep --json                  Explicit user-requested sleep\n"
+           "do-not-sleep cancel --json                 Cancel pending task-completion "
            "sleep; at reserve, return to normal\n"
-           "vigil skill install --json          Install concise Codex and "
+           "do-not-sleep skill install --json          Install concise Codex and "
            "Claude guidance\n"
            "Agent commands: run and task only. Never override a user-disabled "
            "state.\n"
@@ -79,12 +79,12 @@ int main(int argc, char **argv) {
       return 1;
     auto body = resource.readAll();
     const QByteArray snippet =
-        "\n<!-- vigil:start -->\nFor prolonged local work, use the Vigil skill "
-        "(`vigil --help`). Respect user-disabled task requests. For other PC "
-        "controls, use `omarchy <group> --help`.\n<!-- vigil:end -->\n";
+        "\n<!-- do-not-sleep:start -->\nFor prolonged local work, use the Do Not Sleep skill "
+        "(`do-not-sleep --help`). Respect user-disabled task requests. For other PC "
+        "controls, use `omarchy <group> --help`.\n<!-- do-not-sleep:end -->\n";
     for (const QString &agent : {QString(".codex"), QString(".claude")}) {
       QString root = QDir::homePath() + "/" + agent;
-      if (!writeFile(root + "/skills/vigil/SKILL.md", body))
+      if (!writeFile(root + "/skills/do-not-sleep/SKILL.md", body))
         return result(
             {{"ok", false}, {"error", "Cannot install skill in " + root}});
       QString path = root + (agent == ".codex" ? "/AGENTS.md" : "/CLAUDE.md");
@@ -92,10 +92,14 @@ int main(int argc, char **argv) {
       QByteArray old;
       if (f.open(QIODevice::ReadOnly))
         old = f.readAll();
-      int begin = old.indexOf("<!-- vigil:start -->"),
-          end = old.indexOf("<!-- vigil:end -->");
-      if (begin >= 0 && end >= begin)
-        old.remove(begin, end + QString("<!-- vigil:end -->").size() - begin);
+      for (const char *tag : {"vigil", "do-not-sleep"}) {
+        QString startTag = QString("<!-- %1:start -->").arg(tag);
+        QString endTag = QString("<!-- %1:end -->").arg(tag);
+        int begin = old.indexOf(startTag.toUtf8()),
+            end = old.indexOf(endTag.toUtf8());
+        if (begin >= 0 && end >= begin)
+          old.remove(begin, end + endTag.toUtf8().size() - begin);
+      }
       if (!writeFile(path, old.trimmed() + "\n" + snippet))
         return result({{"ok", false}, {"error", "Cannot update " + path}});
     }
@@ -110,7 +114,7 @@ int main(int argc, char **argv) {
     if (split < 0 || args.size() <= split + 1 || name.isEmpty())
       return result(
           {{"ok", false},
-           {"error", "Use vigil run --name <label> -- <command> [args...]"}});
+           {"error", "Use do-not-sleep run --name <label> -- <command> [args...]"}});
     // Hold for the supervisor's entire lifetime, including child cleanup.
     auto r = callService(
         {{"command", "task-begin"}, {"name", name}, {"pid", double(getpid())}});

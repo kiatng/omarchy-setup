@@ -90,7 +90,7 @@ public:
 signals:
   void changed();
 };
-class VigilTests : public QObject {
+class DoNotSleepTests : public QObject {
   Q_OBJECT
 private slots:
   void qmlInteractionAndLanguage() {
@@ -266,5 +266,5 @@ private slots:
     QCOMPARE(t.language(), QString("en"));
   }
 };
-QTEST_MAIN(VigilTests)
-#include "vigil_tests.moc"
+QTEST_MAIN(DoNotSleepTests)
+#include "do_not_sleep_tests.moc"
