@@ -84,6 +84,14 @@ class LocationTests(unittest.TestCase):
         self.assertEqual((result["name"], result["source"]), ("London", "ip"))
         self.assertFalse(self.places.exists())
 
+    def test_unmetered_wifi_needs_two_router_makers_to_overrule_ip(self):
+        one_maker = ("00:00:5e:00:53:01", "00:00:5e:00:53:02")
+        result = self.resolve(LONDON, evidence("US", metered=False, bssids=one_maker))
+        self.assertEqual((result["name"], result["source"]), ("London", "ip"))
+        two_makers = ("00:00:5e:00:53:01", "10:00:5e:00:53:02")
+        result = self.resolve(LONDON, evidence("US", metered=False, bssids=two_makers))
+        self.assertNotEqual(result["source"], "ip")
+
     def test_unknown_country_falls_back_to_tz_table_city(self):
         result = self.resolve(LONDON, evidence("JP"))
         self.assertEqual((result["name"], result["country"], result["source"]), ("Tokyo", "JP", "country"))

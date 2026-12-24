@@ -4,7 +4,8 @@ IP geolocation follows the network's exit point, so a roaming phone hotspot or
 a VPN reports the wrong country. Wi-Fi beacons carry a regulatory country code
 (an Android hotspot advertises the country its SIM is registered in), which is
 local radio evidence that routing cannot change. resolve() trusts the IP city
-only while that evidence does not contradict it, and otherwise falls back to:
+only while that evidence does not contradict it (off a metered hotspot, that takes
+routers from two manufacturers agreeing), and otherwise falls back to:
 
   1. a place remembered from a trusted network whose access points are in range
   2. Wi-Fi positioning (BeaconDB), when enabled
@@ -169,6 +170,14 @@ def beacon_country(aps):
     best = max(votes.values())
     winners = sorted(code for code, count in votes.items() if count == best)
     return winners[0] if len(winners) == 1 else None
+
+
+def country_makers(aps, code):
+    """How many router manufacturers, heard recently, advertise this country."""
+    # One site often runs several identical routers, all set up wrongly alike.
+    return len({ap["bssid"][:8] for ap in aps
+                if ap["country"] == code and not _mobile(ap)
+                and (ap["associated"] or (ap["age_ms"] is not None and ap["age_ms"] <= FRESH_SCAN_MS))})
 
 
 def wifi_evidence(rescan=True):
@@ -357,6 +366,10 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
         ip = None
     beacons = evidence["country"]
     tethered = evidence["metered"]
+    # One misconfigured site must not overrule the IP location. A hotspot
+    # (metered) is the exception: its own country code is what we want.
+    if ip and beacons and ip["country"] != beacons and not tethered and country_makers(evidence["aps"], beacons) < 2:
+        beacons = None
     contradicted = bool(ip and beacons and ip["country"] != beacons)
 
     if ip and not contradicted and not (tethered and beacons is None):
