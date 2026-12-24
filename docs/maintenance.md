@@ -9,7 +9,7 @@ Edit the curated sources here, test, then reinstall the affected component. Do n
 ./bin/audit /path/to/gitleaks
 ```
 
-The audit checks the publishable tree for credentials and unexpected/private artifact types. Review source changes before pushing; automated scanning cannot prove that arbitrary text is non-private. CI runs the portable Python tests and the publication checks. Qt tests run locally with `apps/vigil/bin/test` and `apps/relay/bin/test`.
+The audit checks the publishable tree for credentials and unexpected/private artifact types. Review source changes before pushing; automated scanning cannot prove that arbitrary text is non-private. CI runs the portable Python tests and the publication checks. Qt tests run locally with `apps/do-not-sleep/bin/test` and `apps/relay/bin/test`.
 
 
 ## Add a component

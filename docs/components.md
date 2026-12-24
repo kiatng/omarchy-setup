@@ -8,13 +8,13 @@ Use the matching section only. Commands assume installation; source paths link i
 - **Configure:** `~/.config/omarchy/ambient/settings.json`; home timezone/name default to UTC, weather and Wi-Fi positioning default off. The clock and screensaver share location detection. With Wi-Fi positioning off, both use IP location only. Existing settings survive reinstall.
 - **Source:** [apps/afterglow](../apps/afterglow). Formerly Colombo; this bundle is the screensaver, not a complete system color theme.
 
-## Vigil
+## Do Not Sleep
 
-- **Use:** the bar switch or Vigil app controls keep-awake. `vigil status --json` reports state; `vigil --help` documents CLI operations.
-- **Agent tasks:** prefer `vigil run --name "Task" -- <command>` for supervised work. For multi-command leases, follow the [Vigil skill](../apps/vigil/integration/SKILL.md). Respect user-disabled requests and release only your own task.
+- **Use:** the bar switch or Do Not Sleep app controls keep-awake. `do-not-sleep status --json` reports state; `do-not-sleep --help` documents CLI operations.
+- **Agent tasks:** prefer `do-not-sleep run --name "Task" -- <command>` for supervised work. For multi-command leases, follow the [Do Not Sleep skill](../apps/do-not-sleep/integration/SKILL.md). Respect user-disabled requests and release only your own task.
 - **Policy:** default reserve 15%, warning 10 points above reserve, 60-second reserve-sleep countdown. External power cancels that countdown. Normal screen locking remains active; other sleep inhibitors are respected. Startup/resume clear holds and disable task requests.
-- **Configure:** app settings; reserve persists in `~/.config/vigil/settings.json`. `--agent-guidance` installs minimal Vigil guidance for Codex and Claude.
-- **Source:** [apps/vigil](../apps/vigil), including the `kiat.vigil` bar plugin.
+- **Configure:** app settings; reserve persists in `~/.config/do-not-sleep/settings.json`. `--agent-guidance` installs minimal Do Not Sleep guidance for Codex and Claude.
+- **Source:** [apps/do-not-sleep](../apps/do-not-sleep), including the `kiat.do-not-sleep` bar plugin.
 
 ## Local and Home Clock
 
@@ -51,7 +51,7 @@ Use the matching section only. Commands assume installation; source paths link i
 
 ## My Idle
 
-- **Use:** background service for screensaver, locking, and display wake. Vigil supplies the keep-awake control; the installer removes the duplicate stock StayAwake indicator.
+- **Use:** background service for screensaver, locking, and display wake. Do Not Sleep supplies the keep-awake control; the installer removes the duplicate stock StayAwake indicator.
 - **Configure:** idle timings in `~/.config/omarchy/shell.json`; existing values are preserved, fresh defaults are screensaver 150 seconds and lock 300 seconds. Do not disable locking to keep tasks running.
 - **Source:** [kiat.idle](../config/omarchy/plugins/kiat.idle). Replaces the stock idle service.
 

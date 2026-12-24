@@ -35,7 +35,7 @@ ApplicationWindow {
     width: parent.width; spacing: 18
     RowLayout {
      Layout.fillWidth: true
-     Label { text: "VIGIL"; font.pixelSize: 16; font.letterSpacing: 4; color: theme.accent }
+     Label { text: "DO NOT SLEEP"; font.pixelSize: 16; font.letterSpacing: 4; color: theme.accent }
      Item { Layout.fillWidth: true }
      Button { text: qsTr("Shortcuts"); onClicked: help.open() }
     }

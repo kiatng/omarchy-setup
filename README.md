@@ -9,14 +9,14 @@ This repository contains curated source and neutral defaults. Personal preferenc
 | Component | What it does | Install |
 | --- | --- | --- |
 | [Afterglow (formerly Colombo)](docs/components.md#afterglow) | Animated logo, large clock, and optional weather screensaver. | Default |
-| [Vigil](docs/components.md#vigil) | One keep-awake switch for manual and AI tasks, with battery-aware sleep policy. | Default |
+| [Do Not Sleep](docs/components.md#do-not-sleep) | One keep-awake switch for manual and AI tasks, with battery-aware sleep policy. | Default |
 | [Workspace Map](docs/components.md#workspace-map) | Multi-monitor workspace popup showing every open window, Foot process, shortcut, and back/forward history. | Default |
 | [Gmail and Google Calendar](docs/components.md#gmail-and-google-calendar) | Opens Gmail and Google Calendar side by side in a dedicated workspace. | Default |
 | [Local and Home Clock](docs/components.md#local-and-home-clock) | Local/home times and a calendar popup. | Default |
 | [My Weather](docs/components.md#my-weather) | Bar weather pill and detailed forecast panel. | Default |
 | [My Network](docs/components.md#my-network) | Wi-Fi connections, connection diagnostics, and captive-portal sign-in helper. | Default |
 | [My Notifications](docs/components.md#my-notifications) | Grouped notification stacks with inline actions, code and message copy, history, and Do Not Disturb. | Default |
-| [My Idle](docs/components.md#my-idle) | Screensaver, lock, and display-wake handling integrated with Vigil. | Default |
+| [My Idle](docs/components.md#my-idle) | Screensaver, lock, and display-wake handling integrated with Do Not Sleep. | Default |
 | [My Agents](docs/components.md#my-agents) | AI account usage as per-window gas tanks: segmented level, pace needle, prepaid balances, and available reset credits. | `--agents` |
 | [Relay](docs/components.md#relay) | Live translated meeting captions with a desktop app and bar widget. | `--relay` |
 
@@ -26,7 +26,7 @@ This repository contains curated source and neutral defaults. Personal preferenc
 | --- | --- |
 | [Installer and layout integration](docs/install.md) | Build apps, install components, and merge the bar layout. |
 | [Private backup and restore](docs/backup-restore.md) | Move allowlisted preferences between computers, with checksum checks and rollback backups. |
-| [Agent guidance](AGENTS.md) | Repository workflow; `--agent-guidance` also installs minimal Vigil instructions for Codex and Claude. |
+| [Agent guidance](AGENTS.md) | Repository workflow; `--agent-guidance` also installs minimal Do Not Sleep instructions for Codex and Claude. |
 
 ## Get started
 

@@ -27,7 +27,7 @@ Item {
   readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
-  readonly property bool idleEnabled: true // Vigil inhibits sleep; automatic locking stays active.
+  readonly property bool idleEnabled: true // Do Not Sleep inhibits sleep; automatic locking stays active.
   readonly property string screensaverClass: "org.omarchy.screensaver"
 
   property bool stayAwake: false
@@ -255,7 +255,7 @@ Item {
     if (!changed) return enabled ? "disabled" : "enabled"
 
     logEvent("stay-awake", (enabled ? "enabled" : "disabled") + (reason ? " " + reason : ""))
-    Qt.callLater(root.handleIdleChanged) // Keep idle locking independent of Vigil holds.
+    Qt.callLater(root.handleIdleChanged) // Keep idle locking independent of Do Not Sleep holds.
 
     return enabled ? "disabled" : "enabled"
   }

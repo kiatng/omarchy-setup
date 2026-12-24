@@ -37,7 +37,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(backup.stat().st_mode&0o777,0o700)
         setup.restore(self.home,backup,self.plan())
         self.assertEqual(path.read_bytes(),before)
-        self.assertFalse((self.home/'.config/omarchy/plugins/kiat.vigil/BarWidget.qml').exists())
+        self.assertFalse((self.home/'.config/omarchy/plugins/kiat.do-not-sleep/BarWidget.qml').exists())
     def test_google_workspace_plugin_installs_and_preserves_existing_slot(self):
         plugin_id = 'local.google-workspace'
         shell = self.home/'.config/omarchy/shell.json'

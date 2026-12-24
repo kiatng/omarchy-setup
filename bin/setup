@@ -46,7 +46,7 @@ def layout(existing, agents=False, relay=False):
     if not isinstance(sections,dict): raise ValueError('Unexpected bar layout')
     for section in ('left','centerBegin','center','centerEnd','right','tray'):
         sections.setdefault(section,[])
-    replacements = {'omarchy.clock':'kiat.clock','omarchy.network':'kiat.network','omarchy.menu':'kiat.workspace-map'}
+    replacements = {'omarchy.clock':'kiat.clock','omarchy.network':'kiat.network','omarchy.menu':'kiat.workspace-map','kiat.vigil':'kiat.do-not-sleep'}
     if agents: replacements['omarchy.agents']='kiat.agents'
     def entry_id(entry):
         return entry if isinstance(entry,str) else entry.get('id')
@@ -62,7 +62,7 @@ def layout(existing, agents=False, relay=False):
     def add(section, plugin):
         if not any(entry_id(e)==plugin for entries in sections.values() for e in entries):
             sections[section].append({'id':plugin})
-    add('centerBegin','kiat.vigil')
+    add('centerBegin','kiat.do-not-sleep')
     add('centerEnd','kiat.weather')
     add('right',GOOGLE_WORKSPACE_PLUGIN)
     if agents: add('right','kiat.agents')
@@ -86,7 +86,7 @@ def file_plan(home, agents=False, relay=False):
     for plugin in PLUGINS + (('kiat.agents',) if agents else ()):
         tree(ROOT/'config/omarchy/plugins'/plugin,'.config/omarchy/plugins/'+plugin)
     tree(ROOT/'config/omarchy/wifi-signin','.config/omarchy/wifi-signin')
-    tree(ROOT/'apps/vigil/integration/plugin','.config/omarchy/plugins/kiat.vigil')
+    tree(ROOT/'apps/do-not-sleep/integration/plugin','.config/omarchy/plugins/kiat.do-not-sleep')
     if relay:
         relay_link=home/'.config/omarchy/plugins/kiat.relay'
         if relay_link.is_symlink():
@@ -107,8 +107,9 @@ def file_plan(home, agents=False, relay=False):
         # Antigravity terms forbid calling Google's backend directly with the agy sign-in; shadow Omarchy's collector on PATH with the safe one.
         writes['.local/bin/omarchy-agent-usage-agy']=(b'#!/bin/sh\nexec python3 "$HOME/.config/omarchy/plugins/kiat.agents/agy_usage_safe.py" "$@"\n',0o755)
     writes['.local/bin/omarchy-ambient-status']=(b'#!/bin/sh\nexec python3 "$HOME/.config/omarchy/ambient/screensaver.py" --status\n',0o755)
-    reserve=safe(home,'.config/vigil/settings.json')
-    writes['.config/vigil/settings.json']=(reserve.read_bytes() if reserve.exists() else b'{"reserve":15}\n',0o600)
+    reserve=safe(home,'.config/do-not-sleep/settings.json')
+    legacy_reserve=safe(home,'.config/vigil/settings.json')
+    writes['.config/do-not-sleep/settings.json']=(reserve.read_bytes() if reserve.exists() else (legacy_reserve.read_bytes() if legacy_reserve.exists() else b'{"reserve":15}\n'),0o600)
     shell=safe(home,'.config/omarchy/shell.json')
     config=json.loads(shell.read_text() if shell.exists() else (ROOT/'config/shell-default.json').read_text())
     writes['.config/omarchy/shell.json']=((json.dumps(layout(config,agents,relay),indent=2)+'\n').encode(),0o600)
@@ -172,7 +173,7 @@ def install_apps(relay):
     missing=[p for p in required if subprocess.run(['pacman','-Q',p],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode]
     if missing:
         raise ValueError('Install dependencies first: omarchy pkg add '+' '.join(missing))
-    for name in ['vigil']+(['relay'] if relay else []):
+    for name in ['do-not-sleep']+(['relay'] if relay else []):
         subprocess.run([str(ROOT/'apps'/name/'bin/install')],check=True)
 
 def main():
@@ -181,7 +182,7 @@ def main():
     parser.add_argument('--home',type=Path,default=Path.home(),help='Alternate home for tests; install requires your actual home')
     parser.add_argument('--agents',action='store_true',help='Include the account-usage widget; it reads local credentials at runtime')
     parser.add_argument('--relay',action='store_true',help='Include Relay and its widget; configure provider keys separately')
-    parser.add_argument('--agent-guidance',action='store_true',help='Install Vigil instructions for Codex and Claude (install only)')
+    parser.add_argument('--agent-guidance',action='store_true',help='Install Do Not Sleep instructions for Codex and Claude (install only)')
     parser.add_argument('--from',dest='source',type=Path,help='Local backup directory for restore')
     args=parser.parse_args();home=args.home.expanduser().resolve()
     if home==ROOT or ROOT in home.parents:raise ValueError('Private home/backup data must stay outside this public repository')
@@ -198,11 +199,11 @@ def main():
     if args.command=='install':install_apps(args.relay)
     print('Before-apply backup:',apply(home,writes))
     if args.command=='install':
-        if args.agent_guidance:subprocess.run(['vigil','skill','install','--json'],check=True)
+        if args.agent_guidance:subprocess.run(['do-not-sleep','skill','install','--json'],check=True)
         subprocess.run(['systemctl','--user','daemon-reload'],check=True)
-        subprocess.run(['systemctl','--user','enable','--now','vigil.service'],check=True)
+        subprocess.run(['systemctl','--user','enable','--now','do-not-sleep.service'],check=True)
         subprocess.run(['omarchy','restart','shell'],check=True)
-        print('Installed. Vigil starts Off; enable it when ready. No computer sleep or lock test was run.')
+        print('Installed. Do Not Sleep starts Off; enable it when ready. No computer sleep or lock test was run.')
     else:print('Files applied; services were not started. Use install on the destination computer.')
 
 if __name__=='__main__':
