@@ -52,11 +52,15 @@ def detect_zone():
 
 def clock_state(zone, now=None, city="Local"):
     now = now or datetime.now(timezone.utc)
+    home = now.astimezone(ZoneInfo(HOME_ZONE))
+    local = now.astimezone(ZoneInfo(zone)) if zone else None
     return {
         "localZone": zone or "",
         "localCity": city_label(city),
-        "homeTime": now.astimezone(ZoneInfo(HOME_ZONE)).strftime("%H:%M"),
-        "localTime": now.astimezone(ZoneInfo(zone)).strftime("%H:%M") if zone else "",
+        "homeDate": home.date().isoformat(),
+        "homeTime": home.strftime("%H:%M"),
+        "localDate": local.date().isoformat() if local else "",
+        "localTime": local.strftime("%H:%M") if local else "",
         "showLocal": bool(zone and ZoneInfo(zone) != ZoneInfo(HOME_ZONE)),
     }
 

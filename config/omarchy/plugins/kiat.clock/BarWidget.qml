@@ -35,7 +35,23 @@ BarWidget {
   property string localTime: "…"
   property string localCity: "Local"
   property bool showLocal: false
-  readonly property string displayText: (showLocal ? localCity + " " + localTime + (vertical ? "\n" : "  ·  ") : "") + "Home " + homeTime
+  property string homeDate: ""
+  property string localDate: ""
+  // "Home date time · City time"; the city shows its date only when it differs.
+  // A vertical bar is narrow, so there each piece gets its own line.
+  readonly property string displayText: {
+    var space = vertical ? "\n" : " "
+    var text = "Home" + space + dateLabel(homeDate) + space + homeTime
+    if (!showLocal) return text
+    var date = localDate !== homeDate ? dateLabel(localDate) + space : ""
+    return text + (vertical ? "\n" : "  ·  ") + localCity + space + date + localTime
+  }
+
+  // Noon keeps the calendar day clear of daylight-saving edges.
+  function dateLabel(iso) {
+    var date = iso ? new Date(iso + "T12:00:00") : displayDate
+    return date.toLocaleString(root.formatLocale, "ddd d MMM")
+  }
 
   function applyTimes(raw) {
     try {
@@ -43,6 +59,8 @@ BarWidget {
       if (!/^\d{2}:\d{2}$/.test(state.homeTime)) return
       if (state.showLocal && !/^\d{2}:\d{2}$/.test(state.localTime)) return
       localCity = typeof state.localCity === "string" && state.localCity.length <= 64 ? state.localCity : "Local"
+      homeDate = state.homeDate
+      localDate = state.localDate
       homeTime = state.homeTime
       localTime = state.localTime
       showLocal = state.showLocal === true
