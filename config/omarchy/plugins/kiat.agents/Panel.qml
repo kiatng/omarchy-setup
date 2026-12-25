@@ -483,8 +483,44 @@ Panel {
       .arg(Commons.I18n.formatNumber(count))
     if (bucket.expiresAt > 0 && count > 0)
       text = bankedStrings.t("resets.expiry").arg(text).arg(
-        Qt.formatDateTime(new Date(bucket.expiresAt * 1000), "d MMM yyyy HH:mm t"))
+        Qt.formatDateTime(zonedDate(bucket.expiresAt * 1000), "d MMM yyyy HH:mm ") + zoneLabel(bucket.expiresAt * 1000))
     return text
+  }
+
+  // Clock times read in the detected location's zone, not the computer's.
+  // zone_shift.py supplies the spans; without them these stay system time.
+  property var zoneSpans: []
+
+  function zoneSpan(ms) {
+    var found = null
+    for (var i = 0; i < zoneSpans.length && zoneSpans[i][0] * 1000 <= ms; i++) found = zoneSpans[i]
+    return found
+  }
+
+  function zonedDate(ms) {
+    var span = zoneSpan(ms)
+    return new Date(span ? ms + span[1] * 1000 : ms)
+  }
+
+  function zoneLabel(ms) {
+    var span = zoneSpan(ms)
+    if (!span) return Qt.formatDateTime(new Date(ms), "t")
+    var minutes = Math.abs(span[2]) / 60
+    var rest = minutes % 60
+    return (span[2] < 0 ? "-" : "+") + String(Math.floor(minutes / 60)).padStart(2, "0")
+      + (rest ? String(rest).padStart(2, "0") : "")
+  }
+
+  Process {
+    id: zoneProcess
+    command: ["python3", decodeURIComponent(Qt.resolvedUrl("zone_shift.py").toString().replace(/^file:\/\//, ""))]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try { root.zoneSpans = JSON.parse(text) }
+        catch (error) { console.warn("Agents: could not read the location timezone") }
+      }
+    }
   }
 
   function resetCreditsText(credits) {
@@ -943,6 +979,7 @@ Panel {
     resetKeys()
     if (usage.enabledProviders.length === 0 && !checkProcess.running) checkProcess.running = true
     nowMs = Date.now()
+    zoneProcess.running = true
     if (panelFlick) panelFlick.contentY = 0
     usage.refreshLimits()
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
@@ -2150,13 +2187,14 @@ Panel {
       if (!window || resetMs <= 0 || spanMs <= 0) return -1
       return root.clamp(resetMs / spanMs, 0, 1)
     }
+    readonly property real resetStamp: window ? new Date(window.resetAt).getTime() : 0
     readonly property string resetTime: {
       if (resetMs <= 0) return ""
       if (compact.providerId === "copilot")
-        return new Date(window.resetAt).toLocaleString(Qt.locale(Commons.I18n.formatLocale), "d MMM")
+        return root.zonedDate(resetStamp).toLocaleString(Qt.locale(Commons.I18n.formatLocale), "d MMM")
       // Always hh:mm, so every row's day text is the same width and the
       // tanks beside them line up.
-      return Qt.formatDateTime(new Date(window.resetAt), "ddd hh:mm")
+      return Qt.formatDateTime(root.zonedDate(resetStamp), "ddd hh:mm")
     }
     // The widest day text can be, measured rather than guessed, so the tank
     // takes the same length on every row whatever the reset time.
