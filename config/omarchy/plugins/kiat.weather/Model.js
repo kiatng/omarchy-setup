@@ -88,6 +88,16 @@ function isFutureForecastDate(dateString, todayString) {
   return String(dateString).slice(0, 10) > String(todayString || "")
 }
 
+// Forecast dates belong to the location, whose day can be ahead of or behind the
+// PC's. Open-Meteo gives its UTC offset; wttr lists the location's today first.
+function forecastToday(report, dailyForecastReport, nowMs, systemToday) {
+  var offset = dailyForecastReport ? dailyForecastReport.utc_offset_seconds : null
+  if (typeof offset === "number" && Math.abs(offset) <= 86400)
+    return new Date(nowMs + offset * 1000).toISOString().slice(0, 10)
+  var first = report && report.weather ? report.weather[0] : null
+  return first && first.date ? String(first.date).slice(0, 10) : systemToday
+}
+
 function roundedTemp(value) {
   if (value === undefined || value === null || value === "") return ""
   var n = parseFloat(String(value))
@@ -294,6 +304,7 @@ if (typeof module !== "undefined") {
     parseGeocodingResults: parseGeocodingResults,
     locationCommit: locationCommit,
     isFutureForecastDate: isFutureForecastDate,
+    forecastToday: forecastToday,
     roundedTemp: roundedTemp,
     celsiusToFahrenheit: celsiusToFahrenheit,
     formatTemp: formatTemp,
