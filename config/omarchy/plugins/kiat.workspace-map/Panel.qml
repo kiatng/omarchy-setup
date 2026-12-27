@@ -36,7 +36,7 @@ Panel {
         } else {
             var target = Model.stepBack()
             syncHistory()
-            if (target !== null) Hyprland.dispatch('hl.dsp.focus({ workspace = "' + target + '" })')
+            if (target !== null) Hyprland.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify(String(target)) + " })")
         }
         panel.refreshData()
     }
@@ -47,7 +47,7 @@ Panel {
         } else {
             var target = Model.stepForward()
             syncHistory()
-            if (target !== null) Hyprland.dispatch('hl.dsp.focus({ workspace = "' + target + '" })')
+            if (target !== null) Hyprland.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify(String(target)) + " })")
         }
         panel.refreshData()
     }
@@ -255,7 +255,8 @@ Panel {
                 title = title.replace(/^\(\d+\)\s*/, "").replace(/^Discord\s*\|\s*/i, "").trim()
             } else if (lowerApp) {
                 var escaped = appName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-                title = title.replace(new RegExp("\\s*(?:/|\\||-|—)\\s*" + escaped + "$", "i"), "").trim()
+                title = title.replace(new RegExp("\\s*(?:/|\\||-|—)\\s*" + escaped + "$", "i"), "")
+                    .replace(new RegExp("^" + escaped + "\\s+(?:\\||-|—)\\s+", "i"), "").trim()
             }
             return title.toLowerCase() === lowerApp ? "" : title
         }
@@ -579,6 +580,8 @@ Panel {
                                                             color: wsMouseArea.isActive ? contentColumn.accent : contentColumn.fg
                                                             opacity: wsMouseArea.isActive ? 1 : 0.85
                                                             horizontalAlignment: Text.AlignHCenter
+                                                            wrapMode: Text.Wrap
+                                                            maximumLineCount: 2
                                                             elide: Text.ElideRight
                                                         }
 
@@ -650,7 +653,7 @@ Panel {
                                                                         anchors.centerIn: parent
                                                                         visible: !appIcon.visible
                                                                         textFormat: Text.PlainText
-                                                                        text: panel.fallbackGlyph(winLine.winData.iconName)
+                                                                        text: winLine.winData.glyph || panel.fallbackGlyph(winLine.winData.iconName)
                                                                         font.family: contentColumn.fontFamily
                                                                         font.pixelSize: Commons.Style.font.iconSmall
                                                                         color: winLine.kind === "browser" ? contentColumn.accent : contentColumn.fg

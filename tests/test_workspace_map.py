@@ -55,7 +55,18 @@ const displays = [
 const positioned = model.buildWorkspaceData(
     {monitors: {values: displays}, workspaces: {values: []}, toplevels: {values: []}}, {}, {}
 );
-console.log(JSON.stringify({grouped, ordinary, shortcuts, positioned, original: displays.map(m => m.name)}));
+model.recordWorkspace(model.workspaceTarget("2", "2"));
+model.recordWorkspace(model.workspaceTarget("Google Workspace", "Google Workspace"));
+const history = [model.stepBack(), model.stepForward()];
+const webWindows = model.buildWorkspaceData({
+    monitors: {values: [monitorA]},
+    workspaces: {values: [workspaces[0]]},
+    toplevels: {values: [
+        ["chrome-mail.google.com__-Default", "Your Discord code - Gmail"],
+        ["chrome-app.slack.com__client-Default", "Slack"]
+    ].map(([initialClass, title]) => ({initialClass, title, workspace: workspaces[0]}))}
+}, {}, {})[0].workspaces[0].windows;
+console.log(JSON.stringify({grouped, ordinary, shortcuts, positioned, original: displays.map(m => m.name), history, webWindows}));
 """
         result = subprocess.run(
             ["node", "-e", script, str(MODEL)], check=True, capture_output=True, text=True
@@ -83,6 +94,12 @@ console.log(JSON.stringify({grouped, ordinary, shortcuts, positioned, original: 
         for ws in rows:
             self.assertEqual([w["title"] for w in ws["windows"]], ["on " + ws["name"]])
         self.assertEqual({ws["name"] for ws in rows if ws["isActive"]}, {"Named workspace", "21"})
+
+    def test_history_returns_through_named_workspaces(self):
+        self.assertEqual(self.data["history"], [2, "name:Google Workspace"])
+
+    def test_url_web_apps_are_named_by_host_not_window_title(self):
+        self.assertEqual([w["primary"] for w in self.data["webWindows"]], ["Gmail", "app.slack.com"])
 
     def test_shortcuts_follow_actual_bindings(self):
         special = self.data["grouped"][-1]["workspaces"]

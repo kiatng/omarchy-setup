@@ -9,36 +9,36 @@ var _navigatingTo = null;
 var _navigatingUntil = 0;
 var _maxHistory = 50;
 
-function workspaceIdByName(Hyprland, wsName) {
-    var name = String(wsName || "");
-    if (!name) return -1;
+// A history entry is a workspace number, or "name:..." for a named workspace, which has none.
+function workspaceTarget(address, name) {
+    if (/^[1-9]\d*$/.test(String(address))) return Number(address);
+    var text = String(name || "");
+    return text && text.indexOf("special:") !== 0 ? "name:" + text : null;
+}
+
+function workspaceTargetByAddress(Hyprland, address) {
     var workspaces = Hyprland && Hyprland.workspaces ? Hyprland.workspaces.values : [];
     for (var i = 0; i < workspaces.length; i++) {
-        if (String(workspaces[i].name || "") === name) {
-            return Number(workspaces[i].id) || -1;
+        if (String(workspaces[i].address || "") === address) {
+            return workspaceTarget(address, workspaces[i].name);
         }
     }
-    var parsed = parseInt(name, 10);
-    return isFinite(parsed) && parsed > 0 ? parsed : -1;
+    return workspaceTarget(address, address);
 }
 
 function ensureInitialWorkspace(Hyprland) {
     if (_history.length > 0) return false;
     var mon = Hyprland && Hyprland.focusedMonitor ? Hyprland.focusedMonitor : null;
     var ws = mon && mon.activeWorkspace ? mon.activeWorkspace : null;
-    var id = ws && ws.id ? Number(ws.id) : 0;
-    if (isFinite(id) && id > 0) {
-        _history = [Math.round(id)];
-        _historyIndex = 0;
-        return true;
-    }
-    return false;
+    var target = ws ? workspaceTarget(ws.id > 0 ? ws.id : ws.name, ws.name) : null;
+    if (target === null) return false;
+    _history = [target];
+    _historyIndex = 0;
+    return true;
 }
 
-function recordWorkspace(wsId) {
-    var id = Number(wsId);
-    if (!isFinite(id) || id <= 0) return false;
-    id = Math.round(id);
+function recordWorkspace(id) {
+    if (!id) return false;
 
     var now = Date.now();
     if (_navigatingTo !== null) {
@@ -237,10 +237,12 @@ function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
                         address: client.address || ""
                     });
                 } else {
+                    var host = webAppHost(clientClass);
                     windows.push({
                         kind: "app",
                         class: clientClass,
                         iconName: iconName,
+                        glyph: host ? (_webApps[host] ? _webApps[host].glyph : "󰖟") : "",
                         primary: getAppDisplayName(client, clientClass, iconName),
                         detail: title,
                         title: title,
@@ -304,9 +306,24 @@ function getClientsForWorkspace(clients, workspace) {
     return result;
 }
 
+// Web apps opened from a URL have no desktop entry to take a name or icon from.
+var _webApps = {
+    "mail.google.com": { name: "Gmail", glyph: "󰇮" },
+    "calendar.google.com": { name: "Google Calendar", glyph: "󰃭" }
+};
+
+// Chromium classes such a window as chrome-<host>__<path>-<profile>.
+function webAppHost(className) {
+    var match = /^(?:chrome|brave)-([^_\/]+\.[a-z]{2,})__/i.exec(String(className || ""));
+    return match ? match[1].toLowerCase() : "";
+}
+
 function getAppIconName(client, resolvedClass) {
     var className = String(resolvedClass !== undefined ? resolvedClass : clientClassOf(client)).toLowerCase();
     var title = String((client && client.title) || "").toLowerCase();
+
+    // A mail subject or event name must not decide what kind of app this is.
+    if (_webApps[webAppHost(className)]) return className;
 
     // Browser detection - show tab titles (check class first, then title patterns)
     if (className === "chromium" || className === "google-chrome" || className === "chrome" ||
@@ -386,6 +403,9 @@ function getAppDisplayName(client, resolvedClass, resolvedIcon) {
     if (iconName === "discord") {
         return "Discord";
     }
+
+    var host = webAppHost(className);
+    if (host) return _webApps[host] ? _webApps[host].name : host.replace(/^www\./, "");
 
     return className || title || "Unknown";
 }

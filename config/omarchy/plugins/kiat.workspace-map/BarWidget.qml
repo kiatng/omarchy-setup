@@ -31,7 +31,7 @@ BarWidget {
         var target = Model.stepBack()
         root.broadcast("syncHistory")
         if (target !== null) {
-            Hyprland.dispatch('hl.dsp.focus({ workspace = "' + target + '" })')
+            Hyprland.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify(String(target)) + " })")
         }
     }
 
@@ -39,7 +39,7 @@ BarWidget {
         var target = Model.stepForward()
         root.broadcast("syncHistory")
         if (target !== null) {
-            Hyprland.dispatch('hl.dsp.focus({ workspace = "' + target + '" })')
+            Hyprland.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify(String(target)) + " })")
         }
     }
 
@@ -48,15 +48,15 @@ BarWidget {
         syncHistory()
     }
 
-    property int pendingHistoryWsId: -1
+    property var pendingHistoryTarget: null
 
     Timer {
         id: historyDebounce
         interval: 60
         onTriggered: {
-            if (root.pendingHistoryWsId > 0) {
-                Model.recordWorkspace(root.pendingHistoryWsId)
-                root.pendingHistoryWsId = -1
+            if (root.pendingHistoryTarget !== null) {
+                Model.recordWorkspace(root.pendingHistoryTarget)
+                root.pendingHistoryTarget = null
                 root.broadcast("syncHistory")
             }
         }
@@ -67,21 +67,14 @@ BarWidget {
         function onRawEvent(event) {
             if (!event) return
             var name = String(event.name || "")
-            if (name === "workspacev2") {
-                var parts = String(event.data || "").split(",")
-                var wsId = parseInt(parts[0], 10)
-                if (isFinite(wsId) && wsId > 0) {
-                    root.pendingHistoryWsId = wsId
-                    historyDebounce.restart()
-                }
-            } else if (name === "focusedmonv2") {
-                var monParts = String(event.data || "").split(",")
-                var wsName = monParts[1] ? String(monParts[1]) : ""
-                var wsId2 = Model.workspaceIdByName(Hyprland, wsName)
-                if (wsId2 > 0) {
-                    root.pendingHistoryWsId = wsId2
-                    historyDebounce.restart()
-                }
+            if (name !== "workspacev2" && name !== "focusedmonv2") return
+            var parts = String(event.data || "").split(",")
+            var target = name === "workspacev2"
+                ? Model.workspaceTarget(parts[0], parts[1])
+                : Model.workspaceTargetByAddress(Hyprland, String(parts[1] || ""))
+            if (target !== null) {
+                root.pendingHistoryTarget = target
+                historyDebounce.restart()
             }
         }
     }
