@@ -81,12 +81,12 @@ Panel {
 
   // Configured location, read from the weather.json state file (owned by
   // omarchy-weather-location). The watch makes hand edits take effect live.
-  property var configuredLocationState: ({ name: "", latitude: null, longitude: null })
+  property var configuredLocationState: ({ name: "", latitude: null, longitude: null, country: "" })
   readonly property string configuredLocation: configuredLocationState.name
 
   // With nothing configured, where detection places this machine, in the same
   // shape. Kept when a later lookup fails.
-  property var detectedLocationState: ({ name: "", latitude: null, longitude: null })
+  property var detectedLocationState: ({ name: "", latitude: null, longitude: null, country: "" })
   property bool detectingLocation: false
   property bool locationRefreshPending: false
 
@@ -138,6 +138,15 @@ Panel {
   }
   readonly property bool autoLocation: Model.isAutoLocation(configuredLocationState)
   onAutoLocationChanged: if (autoLocation) detectLocation()
+
+  // Joining a network comes before reaching the internet through it (captive
+  // portals), so fetch again once it can actually be reached.
+  readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
+  onOnlineChanged: {
+    if (!online) return
+    if (detectingLocation) locationRefreshPending = true
+    refreshTimer.restart()
+  }
 
   // The query is the wttr.in path segment (coordinates when known, else the
   // encoded name); empty means wttr.in's own IP auto-detect, used only when
@@ -203,7 +212,11 @@ Panel {
   readonly property var forecastDays: buildForecastDays()
   readonly property string reportCountry: areaInfo && areaInfo.country && areaInfo.country[0] ? areaInfo.country[0].value : ""
 
-  readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), Qt.locale().name, reportCountry)
+  // Units follow the location's own country, so they do not flip when wttr.in,
+  // the other source of a country name, fails to answer.
+  readonly property string unitCountry: String(locationState.country || "") || reportCountry
+  readonly property string unitLocale: Model.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Quickshell.env("LANG") || Qt.locale().name)
+  readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), unitLocale, unitCountry)
 
   // Auto-refresh interval in minutes; clamped to a sane minimum.
   readonly property int refreshMinutes: Math.max(1, parseInt(setting("refreshMinutes", 15), 10) || 15)
@@ -318,9 +331,10 @@ Panel {
     configuredLocationState = {
       name: location.name,
       latitude: location.latitude,
-      longitude: location.longitude
+      longitude: location.longitude,
+      country: location.country
     }
-    persistLocation(location.name, location.latitude, location.longitude)
+    persistLocation(location.name, location.latitude, location.longitude, location.country)
   }
 
   function clearLocation() {
@@ -335,23 +349,36 @@ Panel {
     configuredLocationState = {
       name: suggestion.name,
       latitude: suggestion.latitude,
-      longitude: suggestion.longitude
+      longitude: suggestion.longitude,
+      country: suggestion.country
     }
-    persistLocation(suggestion.name, suggestion.latitude, suggestion.longitude)
+    persistLocation(suggestion.name, suggestion.latitude, suggestion.longitude, suggestion.country)
   }
 
   function finishSavingLocation() {
     if (savingLocation && savingLocationQueryStarted) cancelEditingLocation()
   }
 
-  function persistLocation(name, latitude, longitude) {
+  function persistLocation(name, latitude, longitude, country) {
+    var command = ["omarchy-weather-location"]
     if (name && latitude !== null && longitude !== null)
-      locationSaveProc.command = ["omarchy-weather-location", "--set", name, latitude + "," + longitude]
+      command.push("--set", name, latitude + "," + longitude)
     else if (name)
-      locationSaveProc.command = ["omarchy-weather-location", "--set", name]
+      command.push("--set", name)
     else
-      locationSaveProc.command = ["omarchy-weather-location", "--clear"]
+      command.push("--clear")
+    if (name && country) command.push("--country", country)
+    locationSaveProc.command = command
     locationSaveProc.running = true
+  }
+
+  // The notification shows the popup's own report: omarchy-weather-status looks
+  // the location up by IP address, which can name another city.
+  function notifyStatus() {
+    var args = current && reportLocation
+      ? ["weather.status", reportLocation, reportTempNum + tempUnit, reportWind]
+      : ["weather.unavailable"]
+    Quickshell.execDetached(["bash", "-c", "omarchy-notification-send \"$(omarchy-i18n \"$@\")\"", "weather-status"].concat(args))
   }
 
   // Debounced geocoding. Only one curl runs at a time; if the query moved on
@@ -707,7 +734,7 @@ Panel {
 
         Column {
           id: heroRight
-          width: weatherStats.implicitWidth
+          width: Math.max(Style.space(190), weatherStats.implicitWidth)
           anchors.right: parent.right
           anchors.rightMargin: Style.space(20)
           anchors.verticalCenter: parent.verticalCenter
@@ -742,69 +769,78 @@ Panel {
             }
           }
 
-          Row {
+          TextField {
+            id: locationField
             visible: root.editingLocation
-            spacing: Style.space(6)
+            width: parent.width
+            trailingPadding: locationEditActions.width + Style.space(8)
+            enabled: !root.savingLocation
+            placeholderText: Commons.I18n.t("weather.searchCity")
+            foreground: root.bar.foreground
+            font.family: root.bar.fontFamily
 
-            TextField {
-              id: locationField
-              width: Style.space(190)
-              enabled: !root.savingLocation
-              placeholderText: Commons.I18n.t("weather.searchCity")
-              foreground: root.bar.foreground
-              font.family: root.bar.fontFamily
+            onTextChanged: if (root.editingLocation && !root.savingLocation) geocodeDebounce.restart()
 
-              onTextChanged: if (root.editingLocation && !root.savingLocation) geocodeDebounce.restart()
-
-              Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Escape) {
-                  root.cancelEditingLocation()
-                  event.accepted = true
-                } else if (event.key === Qt.Key_Down) {
-                  if (root.suggestionIndex < root.locationSuggestions.length - 1) root.suggestionIndex++
-                  event.accepted = true
-                } else if (event.key === Qt.Key_Up) {
-                  if (root.suggestionIndex > 0) root.suggestionIndex--
-                  event.accepted = true
-                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                  root.commitLocation()
-                  event.accepted = true
-                }
+            Keys.onPressed: function(event) {
+              if (event.key === Qt.Key_Escape) {
+                root.cancelEditingLocation()
+                event.accepted = true
+              } else if (event.key === Qt.Key_Down) {
+                if (root.suggestionIndex < root.locationSuggestions.length - 1) root.suggestionIndex++
+                event.accepted = true
+              } else if (event.key === Qt.Key_Up) {
+                if (root.suggestionIndex > 0) root.suggestionIndex--
+                event.accepted = true
+              } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.commitLocation()
+                event.accepted = true
               }
             }
 
-            // Clear back to IP auto-detect. While a committed location is
-            // loading, this same compact affordance becomes a spinner.
-            Rectangle {
-              width: Style.space(18)
-              height: Style.space(18)
+            // Cancel leaves a saved city alone; returning to auto-detect is its
+            // own button. While a committed location loads, a spinner takes
+            // their place.
+            Row {
+              id: locationEditActions
+              visible: !root.savingLocation
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(4)
               anchors.verticalCenter: parent.verticalCenter
-              radius: Math.min(4, Style.cornerRadius)
-              color: !root.savingLocation && clearLocationArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+              spacing: Style.space(2)
 
-              Text {
-                textFormat: Text.PlainText
-                anchors.centerIn: parent
-                text: root.savingLocation ? "󰦖" : "✕"
-                font.family: root.bar.fontFamily
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.pixelSize: Style.font.bodySmall
-
-                RotationAnimator on rotation {
-                  running: root.savingLocation && !Style.reduceMotion
-                  from: 0; to: 360
-                  duration: Style.duration(800)
-                  loops: Animation.Infinite
-                }
+              PanelActionButton {
+                visible: root.configuredLocation !== ""
+                iconText: "󰆤"
+                tooltipText: Commons.I18n.t("weather.useAutoLocation")
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                onClicked: root.clearLocation()
               }
 
-              MouseArea {
-                id: clearLocationArea
-                anchors.fill: parent
-                enabled: !root.savingLocation
-                hoverEnabled: true
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.clearLocation()
+              PanelActionButton {
+                iconText: "✕"
+                fontSize: Style.font.bodySmall
+                tooltipText: Commons.I18n.t("common.cancel")
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                onClicked: root.cancelEditingLocation()
+              }
+            }
+
+            Text {
+              visible: root.savingLocation
+              textFormat: Text.PlainText
+              anchors.centerIn: locationEditActions
+              text: "󰦖"
+              font.family: root.bar.fontFamily
+              color: Qt.darker(root.bar.foreground, 1.4)
+              font.pixelSize: Style.font.bodySmall
+
+              RotationAnimator on rotation {
+                running: root.savingLocation && !Style.reduceMotion
+                from: 0; to: 360
+                duration: Style.duration(800)
+                loops: Animation.Infinite
               }
             }
           }

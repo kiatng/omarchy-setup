@@ -37,5 +37,36 @@ console.log(JSON.stringify({
         self.assertEqual(data["nothing"], "2030-03-11")
 
 
+@unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the QML JavaScript model")
+class LocationUnitTests(unittest.TestCase):
+    def test_units_follow_the_place_and_off_globe_coordinates_are_ignored(self):
+        script = r"""
+const model = require(process.argv[1]);
+const units = code => model.shouldUseImperial("", "en_US.UTF-8", model.parseLocationFile(
+    JSON.stringify({name: "x", latitude: 1, longitude: 2, country: code})).country);
+const found = model.parseGeocodingResults(JSON.stringify(
+    {results: [{name: "x", latitude: 1, longitude: 2, country_code: "lr"}]}));
+console.log(JSON.stringify({
+    metricPlace: units("ma"),
+    imperialPlace: units("LR"),
+    picked: model.locationCommit("x", found, 0).country,
+    offGlobe: model.parseLocationFile('{"latitude": 91, "longitude": 2}').latitude,
+    spanishUS: model.localeUsesImperial("es_US.UTF-8"),
+    measurement: model.measurementLocale("", "en_DK.UTF-8", "en_US.UTF-8")
+}));
+"""
+        result = subprocess.run(
+            ["node", "-e", script, str(MODEL)], check=True, capture_output=True, text=True
+        )
+        self.assertEqual(json.loads(result.stdout), {
+            "metricPlace": False,
+            "imperialPlace": True,
+            "picked": "LR",
+            "offGlobe": None,
+            "spanishUS": True,
+            "measurement": "en_DK.UTF-8",
+        })
+
+
 if __name__ == "__main__":
     unittest.main()

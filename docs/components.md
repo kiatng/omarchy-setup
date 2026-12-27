@@ -30,7 +30,7 @@ Use the matching section only. Commands assume installation; source paths link i
 
 ## My Weather
 
-- **Use:** open the bar weather pill for details and its weather settings form. With no place set there, it uses the same detection as the clock and Afterglow (IP location only without Afterglow); review [privacy](privacy.md).
+- **Use:** open the bar weather pill for details and its weather settings form. Right-click shows the same report as a notification. Click the place name to search for another city; 󰆤 returns to automatic location. With no place set there, it uses the same detection as the clock and Afterglow (IP location only without Afterglow); review [privacy](privacy.md).
 - **Source:** [kiat.weather](../config/omarchy/plugins/kiat.weather). Separate from Afterglow’s optional weather display.
 
 ## My Network
