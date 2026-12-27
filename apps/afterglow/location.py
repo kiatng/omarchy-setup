@@ -1,18 +1,21 @@
-"""Where is this laptop? IP location, cross-checked against nearby Wi-Fi.
+"""Where is this laptop? Nearby Wi-Fi first, IP location as the fallback.
 
-IP geolocation follows the network's exit point, so a roaming phone hotspot or
-a VPN reports the wrong country. Wi-Fi beacons carry a regulatory country code
-(an Android hotspot advertises the country its SIM is registered in), which is
-local radio evidence that routing cannot change. resolve() trusts the IP city
-only while that evidence does not contradict it (off a metered hotspot, that takes
-routers from two manufacturers agreeing), and otherwise falls back to:
+IP geolocation reports where the network's traffic comes out: often a city
+hundreds of kilometres away, and the wrong country on a roaming hotspot or VPN.
+With Wi-Fi positioning enabled, resolve() therefore tries:
 
-  1. a place remembered from a trusted network whose access points are in range
-  2. Wi-Fi positioning (BeaconDB), when enabled
-  3. the most recent remembered place in the beacon country
-  4. a city from the user's Elsewhen list (shell.json) in that country
-  5. the country's principal city from the system timezone table
-  6. the IP city, marked unverified
+  1. routers already positioned before, recognised locally (nothing is sent)
+  2. BeaconDB, then Apple's unofficial database if that is also enabled
+  3. the IP city, while the country code in nearby beacons does not contradict it
+     (off a metered hotspot, that takes routers from two manufacturers agreeing)
+
+and when the IP city is contradicted or unconfirmed:
+
+  4. a place remembered from a network whose access points are in range
+  5. the most recent remembered place in the beacon country
+  6. a city from the user's Elsewhen list (shell.json) in that country
+  7. the country's principal city from the system timezone table
+  8. the IP city, marked unverified
 
 Nothing here names a particular city. All calls block: use a worker thread.
 """
@@ -22,13 +25,18 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import unicodedata
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 GEO_URL = "https://geo.omarchy.org/"
 BEACONDB_URL = "https://api.beacondb.net/v1/geolocate"
+APPLE_URL = "https://gs-loc.apple.com/clls/wloc"
+APPLE_AGENT = "locationd/1753.17 CFNetwork/889.9 Darwin/17.2.0"
+PHOTON_URL = "https://photon.komoot.io/reverse"
 MAX_BYTES = 131072
 MAX_PLACES = 30
 MAX_PLACE_APS = 40
@@ -89,15 +97,20 @@ def place(value):
     }
 
 
-def json_request(url, body=None):
+def fetch(url, data=None, content_type=None, agent="ambient-screensaver"):
     command = ["curl", "-q", "-fsS", "--proto", "=https", "--connect-timeout", "3",
-               "--max-time", "8", "--max-filesize", str(MAX_BYTES), "-A", "ambient-screensaver"]
-    if body is not None:
-        command += ["-H", "Content-Type: application/json", "--data-binary", json.dumps(body)]
-    result = subprocess.run(command + [url], capture_output=True, timeout=10, check=True)
+               "--max-time", "8", "--max-filesize", str(MAX_BYTES), "-A", agent]
+    if data is not None:
+        command += ["-H", "Content-Type: " + content_type, "--data-binary", "@-"]
+    result = subprocess.run(command + [url], input=data, capture_output=True, timeout=10, check=True)
     if len(result.stdout) > MAX_BYTES:
         raise ValueError("Oversized response")
-    value = json.loads(result.stdout)
+    return result.stdout
+
+
+def json_request(url, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    value = json.loads(fetch(url, data, "application/json"))
     if not isinstance(value, dict):
         raise ValueError("Expected object")
     return value
@@ -225,6 +238,7 @@ def load_places(path=None):
                 entry = place(item)
                 entry["bssids"] = [b for b in item.get("bssids", []) if isinstance(b, str) and MAC.fullmatch(b)][:MAX_PLACE_APS]
                 entry["seen_at"] = number(item.get("seen_at"), 0, 4e9)
+                entry["wifi"] = item.get("wifi") is True
                 places.append(entry)
             except (ValueError, TypeError, AttributeError):
                 continue
@@ -233,17 +247,26 @@ def load_places(path=None):
         return []
 
 
-def remember_place(geo, evidence, path=None, now=None):
-    """Record a trusted location with the fixed access points around it."""
+def remember_place(geo, evidence=None, path=None, now=None):
+    """Record a trusted location.
+
+    Pass `evidence` only for a Wi-Fi fix: an IP city is too coarse to say which
+    routers are there.
+    """
     path = Path(path) if path is not None else PLACES_PATH
     now = time.time() if now is None else now
     places = load_places(path)
-    seen = [ap["bssid"] for ap in landmarks(evidence)]
+    seen = [ap["bssid"] for ap in landmarks(evidence)] if evidence else []
+    for entry in places:
+        entry["bssids"] = [b for b in entry["bssids"] if b not in seen]
     match = next((p for p in places if p["country"] == geo["country"] and distance_km(p, geo) <= 15), None)
     if match:
         places.remove(match)
+        if match["wifi"] and not evidence:
+            geo = match
         seen += [b for b in match["bssids"] if b not in seen]
-    places.insert(0, dict(geo, bssids=seen[:MAX_PLACE_APS], seen_at=now))
+    wifi = bool(evidence) or bool(match and match["wifi"])
+    places.insert(0, dict(geo, bssids=seen[:MAX_PLACE_APS], seen_at=now, wifi=wifi))
     raw = json.dumps({"version": 1, "places": places[:MAX_PLACES]}, ensure_ascii=True, allow_nan=False)
     temporary = None
     try:
@@ -324,12 +347,95 @@ def elsewhen_cities(config_path=None):
     return found
 
 
+# ------------------------------------------------------------ Apple database
+# The request and reply are protobuf messages behind a short binary header.
+def _varint(value):
+    out = bytearray()
+    while value > 0x7f:
+        out.append(value & 0x7f | 0x80)
+        value >>= 7
+    out.append(value)
+    return bytes(out)
+
+
+def _fields(data):
+    """(field number, value) pairs; only varints and byte strings occur."""
+    index = 0
+
+    def varint():
+        nonlocal index
+        value = 0
+        for shift in range(0, 70, 7):
+            byte = data[index]
+            index += 1
+            value |= (byte & 0x7f) << shift
+            if byte < 0x80:
+                return value
+        raise ValueError("Oversized varint")
+
+    while index < len(data):
+        key = varint()
+        if key & 7 == 0:
+            yield key >> 3, varint()
+        elif key & 7 == 2:
+            size = varint()
+            yield key >> 3, data[index:index + size]
+            index += size
+        else:
+            raise ValueError("Unsupported wire type")
+
+
+def apple_lookup(bssids):
+    """{bssid: {latitude, longitude}} for the routers Apple knows."""
+    message = b""
+    for bssid in bssids:
+        router = b"\x0a" + _varint(len(bssid)) + bssid.encode()
+        message += b"\x12" + _varint(len(router)) + router
+    message += b"\x18\x00\x20\x01"  # answer for these routers only, not their neighbours
+    body = (b"\x00\x01\x00\x05en_US\x00\x13com.apple.locationd\x00\x0a8.1.12B411\x00\x00\x00\x01"
+            + len(message).to_bytes(4, "big") + message)
+    reply = fetch(APPLE_URL, body, "application/x-www-form-urlencoded", APPLE_AGENT)
+    found = {}
+    for field, router in _fields(reply[10:]):
+        if field != 2:
+            continue
+        values = dict(_fields(router))
+        # Apple drops leading zeros from each octet.
+        bssid = ":".join(part.zfill(2) for part in values[1].decode("ascii").lower().split(":"))
+        position = dict(_fields(values.get(2, b"")))
+        latitude, longitude = (
+            (value - (1 << 64) if value >= 1 << 63 else value) / 1e8
+            for value in (position.get(1, 0), position.get(2, 0)))
+        # An unknown router is reported at -180, -180.
+        if 1 in position and -90 <= latitude <= 90 and -180 < longitude <= 180:
+            found[bssid] = {"latitude": latitude, "longitude": longitude}
+    return found
+
+
+def apple_position(aps):
+    """Where most of these routers agree they are, with how many agreed."""
+    try:
+        known = apple_lookup([ap["bssid"] for ap in aps])
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, subprocess.SubprocessError):
+        return None
+    points = [known[ap["bssid"]] for ap in aps if ap["bssid"] in known]
+    if not points:
+        return None
+    cluster = max(([q for q in points if distance_km(p, q) <= 1] for p in points), key=len)
+    return dict(cluster[0], routers=len(cluster))
+
+
 # ------------------------------------------------------------------ resolve
 def wifi_position(evidence):
-    """Ask BeaconDB where these fixed access points are. Returns lat/lon or None."""
+    """Ask where these fixed access points are. Returns lat/lon or None."""
     aps = landmarks(evidence)[:12]
-    if len(aps) < 2:
-        return None
+    fix = beacondb_position(aps) if len(aps) >= 2 else None
+    if fix is None and aps and apple_positioning_enabled():
+        fix = apple_position(aps)
+    return fix
+
+
+def beacondb_position(aps):
     body = {"considerIp": False, "wifiAccessPoints": [
         {"macAddress": ap["bssid"], **({"signalStrength": ap["signal"]} if ap["signal"] is not None else {})} for ap in aps]}
     try:
@@ -340,6 +446,74 @@ def wifi_position(evidence):
                 "longitude": number(answer["location"]["lng"], -180, 180)}
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return None
+
+
+def _latin(name):
+    """Drop the other scripts some map names carry after the Latin one."""
+    words = [word for word in name.split()
+             if all(not c.isalpha() or unicodedata.name(c, "").startswith("LATIN") for c in word)]
+    return " ".join(words) or name
+
+
+def reverse_geocode(point):
+    """(town, country code) at these coordinates, sent rounded to about 1 km."""
+    query = urlencode({"lat": f"{point['latitude']:.2f}", "lon": f"{point['longitude']:.2f}",
+                       "radius": 10, "limit": 30, "osm_tag": "place", "lang": "en"})
+    try:
+        rows = []
+        for feature in json_request(PHOTON_URL + "?" + query)["features"]:
+            longitude, latitude = feature["geometry"]["coordinates"]
+            there = {"latitude": number(latitude, -90, 90), "longitude": number(longitude, -180, 180)}
+            rows.append((distance_km(point, there), feature["properties"]))
+        rows.sort(key=lambda row: row[0])
+        nearest = rows[0][1]
+        # A town close by beats the villages and hamlets within it.
+        town = next((p for km, p in rows if km <= 2 and p.get("osm_value") in ("city", "town")), None)
+        name = (town["name"] if town else nearest.get("city")
+                or next(p["name"] for _, p in rows
+                        if p.get("name") and p.get("osm_value") not in ("house", "postcode")))
+        name = re.sub(r" (City|Municipal) Council$", "", name)
+        return text(_latin(name)), nearest["countrycode"]
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, StopIteration,
+            subprocess.SubprocessError):
+        return None
+
+
+def _describe_fix(fix, beacons, ip, places, config_path):
+    """(place, named) for a Wi-Fi fix, or (None, False) if it cannot be trusted."""
+    point = {"latitude": fix["latitude"], "longitude": fix["longitude"]}
+    nearby = [c for c in places + elsewhen_cities(config_path) if distance_km(c, point) <= 40]
+    nearest = min(nearby, key=lambda c: distance_km(c, point), default=None)
+    spot = None
+    if nearest and distance_km(nearest, point) <= 3:
+        spot = nearest["name"], nearest["country"]
+    spot = spot or reverse_geocode(point) or (nearest and (nearest["name"], nearest["country"]))
+    named = spot is not None
+    if not named:
+        code = beacons or (ip and ip["country"])
+        spot = (country_name(code), code) if code else None
+    if not spot:
+        return None, False
+    name, country = spot
+    # A lone router may have been moved: it needs a second opinion on the country.
+    if fix.get("routers") == 1 and country not in (beacons, ip and ip["country"]):
+        return None, False
+
+    zones = [row for row in _zone_rows() if row[0] == country]
+    if nearest and nearest["country"] == country and nearest["timezone"]:
+        timezone = nearest["timezone"]
+    elif len(zones) == 1:
+        timezone = zones[0][1]
+    elif ip and ip["country"] == country and ip["timezone"]:
+        timezone = ip["timezone"]
+    elif zones:
+        timezone = min(zones, key=lambda row: distance_km(point, {"latitude": row[2], "longitude": row[3]}))[1]
+    else:
+        return None, False
+    try:
+        return place({"name": name, "country": country, "timezone": timezone, **point}), named
+    except ValueError:
+        return None, False
 
 
 def _tag(location, source, note, ip=None):
@@ -364,6 +538,23 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
         ip = place(json_request(GEO_URL))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         ip = None
+    places = load_places(places_path)
+    here = {ap["bssid"] for ap in landmarks(evidence)}
+    familiar = max((p for p in places if p["wifi"]), key=lambda p: len(here & set(p["bssids"])), default=None)
+    shared = len(here & set(familiar["bssids"])) if familiar else 0
+    # Two routers already positioned here: no need to tell anyone about them again.
+    if shared >= 2:
+        return _tag(place(familiar), "wifi-known", "recognised nearby Wi-Fi", ip)
+    fix = wifi_position(evidence)
+    if fix:
+        located, named = _describe_fix(fix, evidence["country"], ip, places, config_path)
+        if located:
+            if named:
+                remember_place(located, evidence, places_path)
+            return _tag(located, "wifi-position", "Wi-Fi positioning", ip)
+    if shared:
+        return _tag(place(familiar), "wifi-known", "recognised nearby Wi-Fi", ip)
+
     beacons = evidence["country"]
     tethered = evidence["metered"]
     # One misconfigured site must not overrule the IP location. A hotspot
@@ -374,31 +565,15 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
 
     if ip and not contradicted and not (tethered and beacons is None):
         if not tethered:
-            remember_place(ip, evidence, places_path)
+            remember_place(ip, path=places_path)
         return _tag(ip, "ip", "nearby Wi-Fi agrees" if beacons else "network location", ip)
 
     why = (f"IP says {ip['name']}, {ip['country']}; nearby Wi-Fi says {beacons}" if contradicted
            else "phone hotspot, IP location unconfirmed" if ip else "no network location")
-    places = load_places(places_path)
     candidates = [p for p in places if beacons is None or p["country"] == beacons]
-    here = {ap["bssid"] for ap in landmarks(evidence)}
     overlap = max(candidates, key=lambda p: len(here & set(p["bssids"])), default=None)
     if overlap and here & set(overlap["bssids"]):
         return _tag(place(overlap), "wifi-known", "recognised nearby Wi-Fi · " + why, ip)
-
-    if wifi_positioning and ip is not None:
-        fix = wifi_position(evidence)
-        if fix:
-            known = [c for c in places + elsewhen_cities(config_path) if distance_km(c, fix) <= 40]
-            nearest = min(known, key=lambda c: distance_km(c, fix), default=None)
-            country = beacons or (nearest["country"] if nearest else None)
-            if country:
-                zones = {zone_name for code, zone_name, _, _ in _zone_rows() if code == country}
-                timezone = nearest["timezone"] if nearest else (next(iter(zones)) if len(zones) == 1 else None)
-                if timezone:
-                    name = nearest["name"] if nearest else (principal_city(country) or {}).get("name", country_name(country))
-                    located = place({"name": name, "country": country, "timezone": timezone, **fix})
-                    return _tag(located, "wifi-position", "Wi-Fi positioning · " + why, ip)
 
     if beacons:
         if candidates:
@@ -415,7 +590,7 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
     return None
 
 
-def wifi_positioning_enabled():
+def _enabled(key):
     try:
         with SETTINGS_PATH.open("rb") as handle:
             raw = handle.read(MAX_BYTES + 1)
@@ -424,8 +599,19 @@ def wifi_positioning_enabled():
         data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError("Invalid settings")
-        return data.get("wifi_positioning") is True
+        return data.get(key) is True
     except FileNotFoundError:
+        return False
+
+
+def wifi_positioning_enabled():
+    return _enabled("wifi_positioning")
+
+
+def apple_positioning_enabled():
+    try:
+        return _enabled("apple_positioning")
+    except (OSError, ValueError):
         return False
 
 
@@ -461,7 +647,13 @@ def resolve_and_save(wifi_positioning):
 
 
 if __name__ == "__main__":
-    import sys
+    if "--detect" in sys.argv:
+        # For the weather widget: detect, share with the clock, and print.
+        current = resolve_and_save(wifi_positioning_enabled())
+        if current is None:
+            sys.exit(1)
+        print(json.dumps({key: current[key] for key in ("name", "latitude", "longitude", "country")}))
+        sys.exit(0)
     seen = wifi_evidence()
     print(json.dumps({"location": resolve(evidence=seen), "beacon_country": seen["country"],
                       "metered": seen["metered"], "access_points": len(seen["aps"]),

@@ -5,7 +5,7 @@ Use the matching section only. Commands assume installation; source paths link i
 ## Afterglow
 
 - **Use:** the idle screensaver displays the animation, clock, and optional weather. `omarchy-ambient-status` reports its status.
-- **Configure:** `~/.config/omarchy/ambient/settings.json`; home timezone/name default to UTC, weather and Wi-Fi positioning default off. The clock and screensaver share location detection. With Wi-Fi positioning off, both use IP location only. Existing settings survive reinstall.
+- **Configure:** `~/.config/omarchy/ambient/settings.json`; home timezone/name default to UTC, weather and Wi-Fi positioning default off. The clock, screensaver and weather widget share location detection. With Wi-Fi positioning off, they use IP location only; [how location is found](../apps/afterglow/README.md#location). Existing settings survive reinstall.
 - **Source:** [apps/afterglow](../apps/afterglow). Formerly Colombo; this bundle is the screensaver, not a complete system color theme.
 
 ## Do Not Sleep
@@ -30,7 +30,7 @@ Use the matching section only. Commands assume installation; source paths link i
 
 ## My Weather
 
-- **Use:** open the bar weather pill for details and its weather settings form. Uses Omarchy/Open-Meteo location behavior; review [privacy](privacy.md).
+- **Use:** open the bar weather pill for details and its weather settings form. With no place set there, it uses the same detection as the clock and Afterglow (IP location only without Afterglow); review [privacy](privacy.md).
 - **Source:** [kiat.weather](../config/omarchy/plugins/kiat.weather). Separate from Afterglow’s optional weather display.
 
 ## My Network

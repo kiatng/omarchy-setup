@@ -8,6 +8,7 @@
   ],
   "weather_enabled": false,
   "wifi_positioning": false,
+  "apple_positioning": false,
   "refresh_seconds": 900,
   "home_zone": "UTC",
   "home_name": "UTC"
