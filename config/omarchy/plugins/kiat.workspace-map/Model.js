@@ -204,7 +204,7 @@ function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
 
         for (var w = 0; w < monitorWorkspaces.length; w++) {
             var ws = monitorWorkspaces[w];
-            var wsClients = getClientsForWorkspace(clients, ws.id);
+            var wsClients = getClientsForWorkspace(clients, ws);
             var windows = [];
 
             for (var c = 0; c < wsClients.length; c++) {
@@ -262,7 +262,7 @@ function buildWorkspaceData(Hyprland, terminalProcs, specialShortcuts) {
                 shortcut: isSpecial ? (shortcuts[ws.name] || "") : (slot > 0 ? ("Super+" + shortcutKey) : ""),
                 windows: windows,
                 hasWindows: windows.length > 0 || (ws.toplevels && ws.toplevels.values && ws.toplevels.values.length > 0),
-                isActive: !!(monitor.activeWorkspace && ws.id === monitor.activeWorkspace.id)
+                isActive: monitor.activeWorkspace === ws
             };
             if (isShared) sharedWorkspaces.push(workspaceData);
             else monitorData.workspaces.push(workspaceData);
@@ -292,11 +292,12 @@ function getMonitorWorkspaces(workspaces, monitorName) {
     return result;
 }
 
-function getClientsForWorkspace(clients, workspaceId) {
+// Compare objects, not ids: since Hyprland 0.57 every named and special workspace has id -1.
+function getClientsForWorkspace(clients, workspace) {
     var result = [];
     for (var i = 0; i < clients.length; i++) {
         var client = clients[i];
-        if (client.workspace && client.workspace.id === workspaceId) {
+        if (client.workspace === workspace) {
             result.push(client);
         }
     }

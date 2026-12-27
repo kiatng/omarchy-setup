@@ -24,20 +24,22 @@ const bindings = [
     {description: "Unrelated", modmask: 64, key: "X"}
 ];
 const shortcuts = model.specialWorkspaceShortcuts(bindings);
-const monitorA = {name: "A", description: "First", activeWorkspace: {id: 1}};
-const monitorB = {name: "B", description: "Second", activeWorkspace: {id: 21}};
+const monitorA = {name: "A", description: "First"};
+const monitorB = {name: "B", description: "Second"};
 const workspaces = [
     {id: 1, name: "1", monitor: monitorA},
-    {id: -1337, name: "Named workspace", monitor: monitorA},
-    {id: -98, name: "special:scratchpad", monitor: monitorA},
-    {id: -97, name: "special:qconsole", monitor: monitorB},
-    {id: -96, name: "special:custom", monitor: monitorB},
+    {id: -1, name: "Named workspace", monitor: monitorA},
+    {id: -1, name: "special:scratchpad", monitor: monitorA},
+    {id: -1, name: "special:qconsole", monitor: monitorB},
+    {id: -1, name: "special:custom", monitor: monitorB},
     {id: 21, name: "21", monitor: monitorB}
 ];
+monitorA.activeWorkspace = workspaces[1];
+monitorB.activeWorkspace = workspaces[5];
 const hyprland = {
     monitors: {values: [monitorA, monitorB]},
     workspaces: {values: workspaces},
-    toplevels: {values: []}
+    toplevels: {values: workspaces.map(ws => ({title: "on " + ws.name, workspace: ws}))}
 };
 const grouped = model.buildWorkspaceData(hyprland, {}, shortcuts);
 hyprland.workspaces.values = workspaces.filter(ws => !ws.name.startsWith("special:"));
@@ -75,6 +77,12 @@ console.log(JSON.stringify({grouped, ordinary, shortcuts, positioned, original: 
             },
         )
         self.assertEqual(len(self.data["ordinary"]), 3)
+
+    def test_workspaces_sharing_an_id_keep_their_own_windows(self):
+        rows = [ws for column in self.data["grouped"] for ws in column["workspaces"]]
+        for ws in rows:
+            self.assertEqual([w["title"] for w in ws["windows"]], ["on " + ws["name"]])
+        self.assertEqual({ws["name"] for ws in rows if ws["isActive"]}, {"Named workspace", "21"})
 
     def test_shortcuts_follow_actual_bindings(self):
         special = self.data["grouped"][-1]["workspaces"]
