@@ -88,7 +88,7 @@ class LocationTests(unittest.TestCase):
         one_maker = ("00:00:5e:00:53:01", "00:00:5e:00:53:02")
         result = self.resolve(LONDON, evidence("US", metered=False, bssids=one_maker))
         self.assertEqual((result["name"], result["source"]), ("London", "ip"))
-        two_makers = ("00:00:5e:00:53:01", "10:00:5e:00:53:02")
+        two_makers = ("00:00:5e:00:53:01", "11:22:33:44:55:66")
         result = self.resolve(LONDON, evidence("US", metered=False, bssids=two_makers))
         self.assertNotEqual(result["source"], "ip")
 
