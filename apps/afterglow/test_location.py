@@ -2,6 +2,7 @@ import json
 import importlib.util
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +12,8 @@ LONDON = {"name": "London", "latitude": 51.5, "longitude": -0.12, "country": "GB
 PARIS = {"name": "Paris", "latitude": 48.85, "longitude": 2.35, "country": "FR", "timezone": "Europe/Paris"}
 CAMBRIDGE = {"location": {"lat": 52.2, "lng": 0.12}, "accuracy": 40}
 ONE_ROUTER = ("00:00:5e:00:53:01",)
+TOWN = {"name": "Cambridge", "latitude": 52.2, "longitude": 0.12, "country": "GB", "timezone": "Europe/London"}
+CAMP, ELSEWHERE = ("00:00:5e:00:53:11",), ("00:00:5e:00:53:21",)
 
 
 def spot(latitude, longitude, name, kind="town", country="GB", **extra):
@@ -148,6 +151,48 @@ class LocationTests(unittest.TestCase):
     def test_hotspot_without_beacons_marks_ip_unverified(self):
         result = self.resolve(LONDON, evidence(None))
         self.assertEqual(result["source"], "ip-unverified")
+
+    def fix(self, days_ago):
+        location.remember_place(TOWN, evidence("GB", metered=False), self.places, now=time.time() - days_ago * 86400)
+
+    def age_fix(self, days_ago):
+        places = location.load_places(self.places)
+        next(p for p in places if p["wifi"])["seen_at"] = time.time() - days_ago * 86400
+        location.save_places(places, self.places)
+
+    def at(self, routers, ip=LONDON, country="GB"):
+        result = self.resolve(ip, evidence(country, metered=False, bssids=routers))
+        return result["name"], result["source"]
+
+    def test_unknown_routers_keep_the_last_wifi_fix_and_anchor_it_to_one_site(self):
+        self.fix(days_ago=2)
+        self.assertEqual(self.at(CAMP), ("Cambridge", "wifi-held"))
+        self.assertEqual(self.at(ELSEWHERE), ("Cambridge", "wifi-held"))
+        self.age_fix(days_ago=4)
+        self.assertEqual(self.at(CAMP), ("Cambridge", "wifi-held"))
+        self.assertEqual(self.at(ELSEWHERE), ("London", "ip"))
+
+        self.fix(days_ago=2)  # a new fix lets the next unknown site take the anchor
+        self.at(ELSEWHERE)
+        self.age_fix(days_ago=4)
+        self.assertEqual(self.at(ELSEWHERE), ("Cambridge", "wifi-held"))
+
+    def test_an_old_fix_or_one_from_another_country_is_not_held(self):
+        self.fix(days_ago=4)
+        self.assertEqual(self.at(CAMP), ("London", "ip"))
+        self.fix(days_ago=0)
+        self.assertEqual(self.at(CAMP, ip=PARIS, country=None), ("Paris", "ip"))
+
+    def test_recognising_a_place_restarts_its_hold(self):
+        self.fix(days_ago=4)
+        self.assertEqual(self.resolve(LONDON, evidence("GB", metered=False))["source"], "wifi-known")
+        self.assertEqual(self.at(CAMP), ("Cambridge", "wifi-held"))
+
+    def test_country_fallback_prefers_a_wifi_fix_to_a_newer_ip_city(self):
+        self.fix(days_ago=4)
+        location.remember_place(LONDON, path=self.places)
+        result = self.resolve(PARIS, evidence("GB", bssids=CAMP))
+        self.assertEqual((result["name"], result["source"]), ("Cambridge", "last-known"))
 
     def test_offline_recognises_known_wifi_and_otherwise_admits_ignorance(self):
         location.remember_place(PARIS, evidence("FR", metered=False), self.places)

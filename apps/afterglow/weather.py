@@ -18,7 +18,7 @@ from location import number as _number, zone as _zone
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 MAX_BYTES = location.MAX_BYTES
 CACHE_VERSION = 2
-SOURCES = {"ip", "ip-unverified", "wifi-known", "wifi-position", "last-known", "elsewhen", "country"}
+SOURCES = {"ip", "ip-unverified", "wifi-known", "wifi-position", "wifi-held", "last-known", "elsewhen", "country"}
 
 
 def _json_request(url):

@@ -6,16 +6,19 @@ With Wi-Fi positioning enabled, resolve() therefore tries:
 
   1. routers already positioned before, recognised locally (nothing is sent)
   2. BeaconDB, then Apple's unofficial database if that is also enabled
-  3. the IP city, while the country code in nearby beacons does not contradict it
+  3. the last Wi-Fi fix, for three days, and after that while a router it was
+     held on is still in range: where no database knows the routers, the IP
+     city is usually the worse guess. Evidence of another country drops it
+  4. the IP city, while the country code in nearby beacons does not contradict it
      (off a metered hotspot, that takes routers from two manufacturers agreeing)
 
 and when the IP city is contradicted or unconfirmed:
 
-  4. a place remembered from a network whose access points are in range
-  5. the most recent remembered place in the beacon country
-  6. a city from the user's Elsewhen list (shell.json) in that country
-  7. the country's principal city from the system timezone table
-  8. the IP city, marked unverified
+  5. a place remembered from a network whose access points are in range
+  6. a remembered place in the beacon country, the most recent Wi-Fi fix first
+  7. a city from the user's Elsewhen list (shell.json) in that country
+  8. the country's principal city from the system timezone table
+  9. the IP city, marked unverified
 
 Nothing here names a particular city. All calls block: use a worker thread.
 """
@@ -41,6 +44,7 @@ MAX_BYTES = 131072
 MAX_PLACES = 30
 MAX_PLACE_APS = 40
 FRESH_SCAN_MS = 90_000
+HOLD_SECONDS = 3 * 86400
 ZONE_TAB = Path("/usr/share/zoneinfo/zone.tab")
 COUNTRY_TAB = Path("/usr/share/zoneinfo/iso3166.tab")
 SHELL_CONFIG = Path.home() / ".config/omarchy/shell.json"
@@ -236,7 +240,8 @@ def load_places(path=None):
         for item in value["places"][:MAX_PLACES]:
             try:
                 entry = place(item)
-                entry["bssids"] = [b for b in item.get("bssids", []) if isinstance(b, str) and MAC.fullmatch(b)][:MAX_PLACE_APS]
+                for key in ("bssids", "held"):
+                    entry[key] = [b for b in item.get(key, []) if isinstance(b, str) and MAC.fullmatch(b)][:MAX_PLACE_APS]
                 entry["seen_at"] = number(item.get("seen_at"), 0, 4e9)
                 entry["wifi"] = item.get("wifi") is True
                 places.append(entry)
@@ -258,7 +263,8 @@ def remember_place(geo, evidence=None, path=None, now=None):
     places = load_places(path)
     seen = [ap["bssid"] for ap in landmarks(evidence)] if evidence else []
     for entry in places:
-        entry["bssids"] = [b for b in entry["bssids"] if b not in seen]
+        for key in ("bssids", "held"):
+            entry[key] = [b for b in entry[key] if b not in seen]
     match = next((p for p in places if p["country"] == geo["country"] and distance_km(p, geo) <= 15), None)
     if match:
         places.remove(match)
@@ -266,7 +272,14 @@ def remember_place(geo, evidence=None, path=None, now=None):
             geo = match
         seen += [b for b in match["bssids"] if b not in seen]
     wifi = bool(evidence) or bool(match and match["wifi"])
-    places.insert(0, dict(geo, bssids=seen[:MAX_PLACE_APS], seen_at=now, wifi=wifi))
+    # A new fix frees the hold to anchor on the next unknown site.
+    held = match["held"] if match and not evidence else []
+    places.insert(0, dict(geo, bssids=seen[:MAX_PLACE_APS], held=held, seen_at=now, wifi=wifi))
+    save_places(places, path)
+
+
+def save_places(places, path=None):
+    path = Path(path) if path is not None else PLACES_PATH
     raw = json.dumps({"version": 1, "places": places[:MAX_PLACES]}, ensure_ascii=True, allow_nan=False)
     temporary = None
     try:
@@ -280,6 +293,30 @@ def remember_place(geo, evidence=None, path=None, now=None):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def held_place(places, here, country, now):
+    """The Wi-Fi fix to keep reporting where no database knows the routers."""
+    fixes = [p for p in places if p["wifi"]]
+    held = next((p for p in fixes if here & set(p["held"])), None)
+    if held is None:
+        last = max(fixes, key=lambda p: p["seen_at"], default=None)
+        held = last if last and now - last["seen_at"] <= HOLD_SECONDS else None
+    return held if held and (country is None or held["country"] == country) else None
+
+
+def anchor_hold(places, held, here):
+    """Tie a held fix to the routers around it, so it can outlast HOLD_SECONDS.
+
+    Only one site is anchored: routers sharing nothing with it mean we have
+    moved, and there the hold must still expire.
+    """
+    if not here or (held["held"] and not here & set(held["held"])):
+        return False
+    for entry in places:
+        entry["held"] = [b for b in entry["held"] if b not in here]
+    held["held"] = (sorted(here) + held["held"])[:MAX_PLACE_APS]
+    return True
 
 
 # ------------------------------------------------------- offline references
@@ -521,6 +558,15 @@ def _tag(location, source, note, ip=None):
                 ip_country=ip["country"] if ip else None)
 
 
+def _recognised(places, familiar, places_path, ip):
+    # Being there again confirms the fix, which restarts the hold period.
+    familiar["seen_at"] = time.time()
+    places.remove(familiar)
+    places.insert(0, familiar)
+    save_places(places, places_path)
+    return _tag(place(familiar), "wifi-known", "recognised nearby Wi-Fi", ip)
+
+
 def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=None):
     """Best available location as a validated place plus `source` and `note`.
 
@@ -544,7 +590,7 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
     shared = len(here & set(familiar["bssids"])) if familiar else 0
     # Two routers already positioned here: no need to tell anyone about them again.
     if shared >= 2:
-        return _tag(place(familiar), "wifi-known", "recognised nearby Wi-Fi", ip)
+        return _recognised(places, familiar, places_path, ip)
     fix = wifi_position(evidence)
     if fix:
         located, named = _describe_fix(fix, evidence["country"], ip, places, config_path)
@@ -553,7 +599,7 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
                 remember_place(located, evidence, places_path)
             return _tag(located, "wifi-position", "Wi-Fi positioning", ip)
     if shared:
-        return _tag(place(familiar), "wifi-known", "recognised nearby Wi-Fi", ip)
+        return _recognised(places, familiar, places_path, ip)
 
     beacons = evidence["country"]
     tethered = evidence["metered"]
@@ -561,6 +607,11 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
     # (metered) is the exception: its own country code is what we want.
     if ip and beacons and ip["country"] != beacons and not tethered and country_makers(evidence["aps"], beacons) < 2:
         beacons = None
+    held = held_place(places, here, beacons or (ip["country"] if ip and not tethered else None), time.time())
+    if held:
+        if anchor_hold(places, held, here):
+            save_places(places, places_path)
+        return _tag(place(held), "wifi-held", "last Wi-Fi fix", ip)
     contradicted = bool(ip and beacons and ip["country"] != beacons)
 
     if ip and not contradicted and not (tethered and beacons is None):
@@ -577,7 +628,7 @@ def resolve(wifi_positioning=True, places_path=None, config_path=None, evidence=
 
     if beacons:
         if candidates:
-            return _tag(place(max(candidates, key=lambda p: p["seen_at"])), "last-known",
+            return _tag(place(max(candidates, key=lambda p: (p["wifi"], p["seen_at"]))), "last-known",
                         "last trusted place in " + country_name(beacons) + " · " + why, ip)
         listed = next((c for c in elsewhen_cities(config_path) if c["country"] == beacons), None)
         if listed:
