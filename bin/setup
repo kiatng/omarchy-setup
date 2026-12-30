@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
 GOOGLE_WORKSPACE_PLUGIN = 'local.google-workspace'
-PLUGINS = ('kiat.clock','kiat.weather','kiat.network','kiat.notifications','kiat.idle','kiat.workspace-map',GOOGLE_WORKSPACE_PLUGIN)
+PLUGINS = ('kiat.clock','kiat.weather','kiat.network','kiat.notifications','kiat.idle','kiat.lock','kiat.workspace-map',GOOGLE_WORKSPACE_PLUGIN)
 
 def safe(home, relative):
     rel = Path(relative)
@@ -68,10 +68,10 @@ def layout(existing, agents=False, relay=False):
     if agents: add('right','kiat.agents')
     if relay: add('right','kiat.relay')
     disabled=config.setdefault('disabledPlugins',[])
-    for name in ('omarchy.idle','omarchy.notifications'):
+    for name in ('omarchy.idle','omarchy.lock','omarchy.notifications'):
         if name not in disabled: disabled.append(name)
     enabled=config.setdefault('plugins',[])
-    for name in ('kiat.idle','kiat.notifications'):
+    for name in ('kiat.idle','kiat.lock','kiat.notifications'):
         if not any(entry_id(e)==name for e in enabled):enabled.append({'id':name})
     config.setdefault('idle',{'screensaver':150,'lock':300})
     return config

@@ -17,6 +17,7 @@ This repository contains curated source and neutral defaults. Personal preferenc
 | [My Network](docs/components.md#my-network) | Wi-Fi connections, connection diagnostics, and captive-portal sign-in helper. | Default |
 | [My Notifications](docs/components.md#my-notifications) | Grouped notification stacks with inline actions, code and message copy, history, and Do Not Disturb. | Default |
 | [My Idle](docs/components.md#my-idle) | Screensaver, lock, and display-wake handling integrated with Do Not Sleep. | Default |
+| [My Lock Screen](docs/components.md#my-lock-screen) | Afterglow Calm Night lock screen with local time, weather, home time, and bottom password input. | Default |
 | [My Agents](docs/components.md#my-agents) | AI account usage as per-window gas tanks: segmented level, pace needle, prepaid balances, and available reset credits. | `--agents` |
 | [Relay](docs/components.md#relay) | Live translated meeting captions with a desktop app and bar widget. | `--relay` |
 

@@ -55,6 +55,13 @@ Use the matching section only. Commands assume installation; source paths link i
 - **Configure:** idle timings in `~/.config/omarchy/shell.json`; existing values are preserved, fresh defaults are screensaver 150 seconds and lock 300 seconds. Do not disable locking to keep tasks running.
 - **Source:** [kiat.idle](../config/omarchy/plugins/kiat.idle). Replaces the stock idle service.
 
+## My Lock Screen
+
+- **Use:** Calm Night session lock screen styled after Afterglow: shows city/country/date, local time, current temperature and condition (plus a `saved HH:mm` note if the cache is over 2 hours old), home time with UTC offset difference, and a bottom password input.
+- **Data:** reads `~/.cache/omarchy/ambient-weather.json` and `~/.config/omarchy/ambient/settings.json` directly in QML with no extra daemon or network calls. Resolves IANA timezone offsets and country names via local `zoneinfo` and `/usr/share/zoneinfo/iso3166.tab`.
+- **Preview:** run `omarchy-shell lock preview` to inspect without locking, and `omarchy-shell lock hidePreview` (or click) to close.
+- **Source:** [kiat.lock](../config/omarchy/plugins/kiat.lock). Replaces the stock lock service while keeping its PAM, focus, shake, auto-repeat, and fingerprint flows.
+
 ## My Agents
 
 - **Install:** `--agents`.
