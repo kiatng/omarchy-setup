@@ -18,7 +18,7 @@ Use the matching section only. Commands assume installation; source paths link i
 
 ## Local and Home Clock
 
-- **Use:** read local/home time in the bar; open the calendar popup. Location detection uses the same settings as Afterglow.
+- **Use:** read local/home time in the bar; click to detect local timezone and toggle a floating Google Calendar web app overlay (`special:calendar`) without disturbing the **Google Workspace** split. Location detection uses the same settings as Afterglow.
 - **Configure:** `HOME_ZONE` in installed `~/.config/omarchy/plugins/kiat.clock/clock.py`; portable default UTC. Keep personal changes local or in a private backup.
 - **Source:** [kiat.clock](../config/omarchy/plugins/kiat.clock).
 

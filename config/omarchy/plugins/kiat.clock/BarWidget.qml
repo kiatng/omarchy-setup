@@ -7,7 +7,7 @@ import "Model.js" as Model
 
 // Date/time label for the bar, and the host for the calendar popup.
 //
-// Left click detects the current location and opens the calendar.
+// Left click detects the current location and opens Google Calendar.
 // Location detection is on demand; minute ticks only read the saved timezone.
 BarWidget {
   id: root
@@ -114,8 +114,13 @@ BarWidget {
   //      bar-widget root.
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
 
+  function openGoogleCalendar() {
+    var scriptPath = decodeURIComponent(Qt.resolvedUrl("open-calendar.sh").toString().replace(/^file:\/\//, ""))
+    Quickshell.execDetached(["bash", scriptPath])
+  }
+
   function open() {
-    if (panelLoader.item) panelLoader.item.open()
+    root.openGoogleCalendar()
   }
 
   function close() {
@@ -123,7 +128,7 @@ BarWidget {
   }
 
   function togglePanel() {
-    if (panelLoader.item) panelLoader.item.toggle()
+    root.openGoogleCalendar()
   }
 
   function toggleWeekStart() {
@@ -219,15 +224,15 @@ BarWidget {
     fixedHeight: root.vertical ? root.verticalLines.length * Style.bar.iconSlot : -1
     horizontalMargin: 8.75
     verticalPadding: 8.75
-    tooltipText: "Click: detect local timezone and open calendar (internet required). Home: UTC."
+    tooltipText: "Click: detect local timezone and open Google Calendar. Home: UTC."
     // The clock is text to read, not an icon to press, so a click never
-    // shrinks it; the format it cycles to, or the panel it opens, is feedback.
+    // shrinks it; the format it cycles to, or the calendar it opens, is feedback.
     pressFeedbackButtons: Qt.NoButton
 
     onPressed: function(b) {
       if (b === Qt.RightButton) root.cycleFormat()
       else if (b === Qt.MiddleButton) { if (root.bar) root.bar.run("omarchy-menu-timezone") }
-      else { root.detectLocalTime(); root.togglePanel() }
+      else { root.detectLocalTime(); root.openGoogleCalendar() }
     }
 
     Column {

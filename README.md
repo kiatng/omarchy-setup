@@ -12,7 +12,7 @@ This repository contains curated source and neutral defaults. Personal preferenc
 | [Do Not Sleep](docs/components.md#do-not-sleep) | One keep-awake switch for manual and AI tasks, with battery-aware sleep policy. | Default |
 | [Workspace Map](docs/components.md#workspace-map) | Multi-monitor workspace popup showing every open window, Foot process, shortcut, and back/forward history. | Default |
 | [Gmail and Google Calendar](docs/components.md#gmail-and-google-calendar) | Opens Gmail and Google Calendar side by side in a dedicated workspace. | Default |
-| [Local and Home Clock](docs/components.md#local-and-home-clock) | Local/home times and a calendar popup. | Default |
+| [Local and Home Clock](docs/components.md#local-and-home-clock) | Local/home times; click to open Google Calendar. | Default |
 | [My Weather](docs/components.md#my-weather) | Bar weather pill and detailed forecast panel. | Default |
 | [My Network](docs/components.md#my-network) | Wi-Fi connections, connection diagnostics, and captive-portal sign-in helper. | Default |
 | [My Notifications](docs/components.md#my-notifications) | Grouped notification stacks with inline actions, code and message copy, history, and Do Not Disturb. | Default |
